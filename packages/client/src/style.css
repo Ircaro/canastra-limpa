@@ -2911,8 +2911,11 @@ body {
   animation: none;
 }
 
-.table.phone .pile.target > :first-child {
-  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.55));
+.table.phone .pile.target > .stack .card,
+.table.phone .pile.target .lixo-cards:not(.open) .card:last-child {
+  box-shadow:
+    0 0 0 1px #b9c0c7,
+    0 0 10px 2px rgba(255, 255, 255, 0.55);
 }
 
 .table.phone .pile-badge {
@@ -3063,3 +3066,43 @@ html {
     width: calc(var(--card-w) * 1.4 + 8px);
   }
 }
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .felt > .center,
+  .center {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    overflow: visible;
+  }
+
+  .center .pile {
+    width: auto;
+    padding: 2px 4px;
+  }
+
+  .center .pile-label {
+    font-size: 0.62rem;
+  }
+
+  .center .pile-count {
+    font-size: 0.56rem;
+    white-space: nowrap;
+  }
+
+  .lixo-cards.open {
+    position: fixed;
+    inset: auto;
+    left: 50%;
+    top: 40%;
+    right: auto;
+    translate: -50% -50%;
+    z-index: 40;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: min(80vw, 560px);
+    row-gap: 6px;
+  }
+}
+
