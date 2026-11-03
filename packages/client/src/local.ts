@@ -201,7 +201,7 @@ export class LocalMatch implements TableController {
       state.melds = state.melds.map((meld) =>
         meld.id === meldId ? { ...existing, cards: arranged.order, wild: arranged.wild, limpavel: existing.limpavel && naturalHigh(arranged) <= LIMPA_ATE } : meld,
       );
-      this.note({ seat, type: 'adicionar', meld: meldId });
+      this.note({ seat, type: 'adicionar', meld: meldId, count: cards.length });
       this.changed();
       return null;
     }
@@ -211,7 +211,7 @@ export class LocalMatch implements TableController {
     this.save();
     const id = state.nextMeldId++;
     state.melds = [...state.melds, { id, team, cards: arranged.order, wild: arranged.wild, limpavel: startsLimpavel(arranged) }];
-    this.note({ seat, type: 'baixar', meld: id });
+    this.note({ seat, type: 'baixar', meld: id, count: cards.length });
     this.changed();
     return null;
   }

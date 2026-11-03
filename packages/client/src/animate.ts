@@ -23,6 +23,7 @@ const SEAT_CARD_PX = 22;
 const DURATION = 460;
 const EASING = 'cubic-bezier(0.25, 0.8, 0.25, 1)';
 const FACE_DOWN_SOURCES = ['monte', 'mortos'];
+const MELD_STEP_MS = 170;
 
 interface Flying {
   clone: HTMLElement;
@@ -131,11 +132,17 @@ function arc(dx: number, dy: number): string {
   return `${dx * 0.45}px ${dy * 0.45 - lift}px`;
 }
 
-function flyFrom(element: HTMLElement, from: DOMRect, to: DOMRect, delay: number, faceDown: boolean): void {
+function flyFrom(element: HTMLElement, from: DOMRect, to: DOMRect, delay: number, faceDown: boolean, oneByOne = false): void {
   const move = travel(from, to);
   if (Math.abs(move.dx) < SNAP_PX && Math.abs(move.dy) < SNAP_PX && Math.abs(move.scale - 1) < 0.02) return;
   const id = element.dataset.id as string;
   const { wrapper, inner } = flipper(faceClone(element), to);
+  if (oneByOne && delay > 0) {
+    wrapper.style.visibility = 'hidden';
+    setTimeout(() => {
+      wrapper.style.visibility = 'visible';
+    }, delay);
+  }
   if (!faceDown) inner.classList.add('shown');
   element.style.opacity = '0';
   const animation = wrapper.animate(
@@ -228,6 +235,7 @@ export function play(root: HTMLElement, before: Snapshot, plan: MotionPlan, vani
   const elements = [...root.querySelectorAll<HTMLElement>('.card[data-id]')];
   const present = new Set<string>();
   let fresh = 0;
+  let laid = 0;
   for (const element of elements) {
     const id = element.dataset.id as string;
     present.add(id);
@@ -241,6 +249,11 @@ export function play(root: HTMLElement, before: Snapshot, plan: MotionPlan, vani
     const from = anchor ? before.anchors.get(anchor) : undefined;
     if (!from || !anchor) continue;
     const faceDown = FACE_DOWN_SOURCES.includes(anchor) || anchor.startsWith('hand-');
+    if (!plan.stagger && element.closest('.meld')) {
+      flyFrom(element, from, to, laid * MELD_STEP_MS, faceDown, true);
+      laid++;
+      continue;
+    }
     flyFrom(element, from, to, plan.stagger ? fresh * 40 : fresh * 60, faceDown);
     fresh++;
   }

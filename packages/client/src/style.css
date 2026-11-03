@@ -1679,22 +1679,6 @@ body {
 }
 
 
-.lixo-wrap.piled-two .lixo-cards .card:first-child {
-  box-shadow:
-    -3px 3px 0 #ffffff,
-    -4px 4px 0 #b9c0c7,
-    0 1px 3px rgba(0, 0, 0, 0.28);
-}
-
-.lixo-wrap.piled .lixo-cards .card:first-child {
-  box-shadow:
-    -2px 2px 0 #ffffff,
-    -3px 3px 0 #b9c0c7,
-    -5px 5px 0 #ffffff,
-    -6px 6px 0 #b9c0c7,
-    0 1px 3px rgba(0, 0, 0, 0.28);
-}
-
 .lixo-cards.open {
   inset: auto;
   right: calc(100% + 24px);
@@ -2279,15 +2263,14 @@ body {
   }
 
   .lixo-cards.open {
-    position: fixed;
-    right: auto;
-    left: 50%;
-    top: 45%;
-    translate: -50% -50%;
+    left: auto;
+    right: -10px;
+    top: 50%;
+    translate: 0 -50%;
     z-index: 40;
     flex-wrap: wrap;
-    justify-content: center;
-    width: min(92vw, 420px);
+    width: max-content;
+    max-width: calc(100vw - 40px);
     row-gap: 6px;
   }
 
@@ -3044,27 +3027,12 @@ html {
   touch-action: manipulation;
 }
 
-.stack.mortos .card.crossed {
-  rotate: 90deg;
-  transform: none;
-}
-
-.stack.mortos {
-  padding-inline: calc(var(--card-w) * 0.2);
-}
-
 .melds {
   --meld-w: calc(var(--card-w) * var(--meld-scale, 1));
 }
 
 * {
   -webkit-tap-highlight-color: transparent;
-}
-
-@media (max-width: 760px) {
-  .center .pile[data-anchor='mortos'] {
-    width: calc(var(--card-w) * 1.4 + 8px);
-  }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
@@ -3092,17 +3060,74 @@ html {
   }
 
   .lixo-cards.open {
-    position: fixed;
     inset: auto;
-    left: 50%;
-    top: 40%;
-    right: auto;
-    translate: -50% -50%;
+    right: -10px;
+    top: 50%;
+    translate: 0 -50%;
     z-index: 40;
     flex-wrap: wrap;
-    justify-content: center;
-    width: min(80vw, 560px);
+    width: max-content;
+    max-width: 70vw;
     row-gap: 6px;
   }
 }
 
+
+.melds .meld-list {
+  gap: calc(10px * var(--meld-scale, 1)) calc(16px * var(--meld-scale, 1));
+}
+
+.lixo-cards.open {
+  padding-left: calc(10px + var(--card-w) * 0.5);
+}
+
+.lixo-cards.open .card,
+.lixo-cards.open .card + .card {
+  margin-left: calc(var(--card-w) * -0.5);
+}
+
+.table.phone .lixo-cards.open {
+  inset: auto;
+  left: -6px;
+  bottom: -10px;
+  translate: none;
+  max-width: calc(100vw - 12px);
+}
+
+.stack.mortos .card.crossed {
+  rotate: 90deg;
+  transform: none;
+}
+
+.stack.mortos {
+  padding-inline: calc(var(--card-w) * 0.2);
+}
+
+@media (max-width: 760px) {
+  .center .pile[data-anchor='mortos'] {
+    width: calc(var(--card-w) * 1.4 + 8px);
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .bar .button.small {
+    min-height: 30px;
+    min-width: 34px;
+  }
+}
+
+@media (max-width: 760px) {
+  .palette {
+    grid-template-columns: minmax(0, 1fr);
+    --card-w: min(30px, calc((100vw - 72px) / 13));
+  }
+}
+
+.table.phone .hud-details .breakdown {
+  min-width: 0;
+}
+
+.table.phone .hud-details .breakdown-row {
+  gap: 6px;
+  font-size: 0.8rem;
+}

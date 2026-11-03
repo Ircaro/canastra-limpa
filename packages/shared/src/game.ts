@@ -47,8 +47,8 @@ export interface HandResult {
 export type LastAction =
   | { seat: number; type: 'comprar' }
   | { seat: number; type: 'pegarLixo'; count: number }
-  | { seat: number; type: 'baixar'; meld: number }
-  | { seat: number; type: 'adicionar'; meld: number }
+  | { seat: number; type: 'baixar'; meld: number; count: number }
+  | { seat: number; type: 'adicionar'; meld: number; count: number }
   | { seat: number; type: 'descartar'; card: Card }
   | { seat: number; type: 'morto' }
   | { seat: number; type: 'bater' }
@@ -391,7 +391,7 @@ export function applyAction(state: GameState, seat: number, action: Action): Act
     state.hands[seat] = removeCards(hand, cards);
     forget(state, seat, cards);
     markOpened(state, seat);
-    record(state, { seat, type: action.type, meld: plan.meldId });
+    record(state, { seat, type: action.type, meld: plan.meldId, count: cards.length });
     if (state.hands[seat].length === 0) handEmptied(state, seat, false);
     return { ok: true };
   }
@@ -417,6 +417,12 @@ export const LIXO_PAUSE_MS = 1000;
 export const LIXO_CARD_PAUSE_MS = 55;
 export const LIXO_ANIMATED_CARDS = 14;
 
+export const MELD_CARD_PAUSE_MS = 170;
+
+export function meldPause(count: number): number {
+  return MELD_CARD_PAUSE_MS * Math.max(0, count - 1);
+}
+
 export function lixoPause(count: number): number {
   return LIXO_PAUSE_MS + LIXO_CARD_PAUSE_MS * Math.min(count, LIXO_ANIMATED_CARDS);
 }
@@ -426,6 +432,7 @@ export function eventPause(state: Pick<GameState, 'log' | 'monte' | 'rules'>, fr
   return state.log.slice(-Math.min(fresh, state.log.length)).reduce((sum, entry) => {
     if (entry.type === 'morto' || (entry.type === 'monteVazio' && state.monte.length > 0)) return sum + EVENT_PAUSE_MS;
     if (entry.type === 'pegarLixo' && state.rules.lixo === 'fechado') return sum + lixoPause(entry.count);
+    if (entry.type === 'baixar' || entry.type === 'adicionar') return sum + meldPause(entry.count);
     return sum;
   }, 0);
 }

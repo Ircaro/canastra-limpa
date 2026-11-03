@@ -69,6 +69,7 @@ const MIN_VISIBLE = 0.5;
 const LONG_MELD = 4;
 const SCROLL_KEEP = ['.felt', '.melds.theirs', '.melds.ours'];
 const phoneQuery = window.matchMedia('(max-width: 760px) and (orientation: portrait)');
+const narrowQuery = window.matchMedia(`(max-width: ${NARROW_PX}px)`);
 const CENTER_PHASE_MS = 1150;
 const SPREAD_CARD_MS = 480;
 const SPREAD_STAGGER_MS = 42;
@@ -432,7 +433,7 @@ export function createTable(controller: TableController, options: TableOptions):
     const lixoContent =
       view.lixo.length === 0
         ? el('div', 'card empty', 'vazio')
-        : el('div', `lixo-wrap${!expanded && view.lixo.length > 1 ? (view.lixo.length > 2 ? ' piled' : ' piled-two') : ''}`, el('div', `lixo-cards${expanded ? ' open' : ''}`, ...lixoCards));
+        : el('div', 'lixo-wrap', el('div', `lixo-cards${expanded ? ' open' : ''}`, ...lixoCards));
     const lixo = pile('Lixo', lixoContent, plural(view.lixo.length, 'carta', 'cartas'), () => clickLixo(controller.view()), (drawing && view.lixo.length > 0) || discarding || lixoOpen, view.lixo.length);
     const mortos = pile('Mortos', view.mortosLeft === 0 ? el('div', 'card empty', 'vazio') : el('div', 'stack mortos', cardBack(), ...(view.mortosLeft > 1 ? [cardBack('crossed')] : [])), view.mortosLeft === 0 ? 'nenhum' : `${view.mortosLeft} na mesa`, null, false, view.mortosLeft);
     return el('section', 'center', monte, lixo, mortos);
@@ -479,7 +480,8 @@ export function createTable(controller: TableController, options: TableOptions):
       });
       return element;
     });
-    const hand = el('div', `hand${popHand ? ' deal-in' : ''}`, ...cards);
+    const hand = el('div', `hand${popHand ? ' deal-in' : ''}${handLayout.rows ? ' rows' : ''}`, ...cards);
+    hand.style.cssText = handLayout.style;
     popHand = false;
     hand.dataset.anchor = 'hand';
     return hand;
@@ -649,8 +651,7 @@ export function createTable(controller: TableController, options: TableOptions):
         onLand?.();
         return;
       }
-      const start = center(from);
-      const middle = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      const pile = center(from);
       const stack = el(
         'div',
         'morto-stack',
@@ -659,15 +660,30 @@ export function createTable(controller: TableController, options: TableOptions):
       const glow = el('div', 'morto-glow');
       const caption = el('div', 'event-caption', label);
       stack.firstElementChild?.append(el('div', 'morto-shine'));
-      const layer = el('div', 'morto-fly', glow, stack, caption);
-      document.body.append(layer);
+      const layer = el('div', 'morto-fly', glow, stack);
+      layer.style.setProperty('--card-w', `${Math.min(from.width, from.height)}px`);
+      Object.assign(caption.style, { position: 'fixed', left: '0px', top: '0px', zIndex: '71', pointerEvents: 'none' });
+      document.body.append(layer, caption);
+      const card = stack.getBoundingClientRect();
+      const grow = 1.35;
+      const margin = 4;
+      const half = { x: (card.width * grow) / 2 + margin, y: (card.height * grow) / 2 + margin };
+      const spot = {
+        x: Math.min(Math.max(pile.x, half.x), window.innerWidth - half.x),
+        y: Math.min(Math.max(pile.y, half.y), window.innerHeight - half.y),
+      };
+      const tag = caption.getBoundingClientRect();
+      const above = spot.y - half.y - tag.height - 6;
+      const captionTop = above >= margin ? above : spot.y + half.y + 6;
+      const captionLeft = Math.min(Math.max(spot.x - tag.width / 2, margin * 2), window.innerWidth - tag.width - margin * 2);
+      Object.assign(caption.style, { left: `${captionLeft}px`, top: `${captionTop}px` });
       const at = (point: { x: number; y: number }, scale: number) => `translate(${point.x}px, ${point.y}px) translate(-50%, -50%) scale(${scale})`;
       sound.play('mortoVoa');
       layer.animate(
         [
-          { transform: at(start, 0.7), opacity: 0.9, offset: 0 },
-          { transform: at(middle, 1.7), opacity: 1, offset: 0.5 },
-          { transform: at(middle, 1.7), opacity: 1, offset: 1 },
+          { transform: at(pile, 1), opacity: 1, offset: 0 },
+          { transform: at(spot, grow), opacity: 1, offset: 0.4 },
+          { transform: at(spot, grow), opacity: 1, offset: 1 },
         ],
         { duration: CENTER_PHASE_MS, easing: 'cubic-bezier(0.45, 0, 0.25, 1)', fill: 'both' },
       );
@@ -699,6 +715,7 @@ export function createTable(controller: TableController, options: TableOptions):
         const cards = stack.querySelectorAll<HTMLElement>('.card');
         const top = cards[cards.length - 1]?.getBoundingClientRect();
         layer.remove();
+        caption.remove();
         if (disposed) return;
         const spots = landingSpots(target, target === 'monte' ? 1 : MORTO_CARDS);
         if (!top || spots.length === 0) {
@@ -1223,18 +1240,51 @@ export function createTable(controller: TableController, options: TableOptions):
     meldSizes = sizes;
   }
 
+  function packMelds(zone: HTMLElement): void {
+    const list = zone.querySelector<HTMLElement>('.meld-list');
+    if (!list) return;
+    const items = [...list.children] as HTMLElement[];
+    for (const item of items) item.style.order = '';
+    const gap = parseFloat(getComputedStyle(list).columnGap) || 0;
+    const width = list.clientWidth;
+    const rows: { left: number; count: number }[] = [];
+    for (const item of items) {
+      if (!item.classList.contains('meld')) {
+        item.style.order = String(Number.MAX_SAFE_INTEGER);
+        continue;
+      }
+      const size = Math.ceil(item.getBoundingClientRect().width) + 1;
+      let row = rows.findIndex((entry) => entry.left >= size + gap);
+      if (row < 0) {
+        rows.push({ left: width - size, count: 1 });
+        row = rows.length - 1;
+      } else {
+        rows[row].left -= size + gap;
+        rows[row].count++;
+      }
+      item.style.order = String(row * 1000 + rows[row].count);
+    }
+  }
+
   function fitMelds(): void {
-    const floor = 1;
+    const floor = 0.35;
     for (const zone of root.querySelectorAll<HTMLElement>('.melds')) {
       let scale = 1;
       zone.style.setProperty('--meld-scale', '1');
-      if (zone.scrollHeight > zone.clientHeight + 1) zone.classList.add('compact');
+      packMelds(zone);
+      if (zone.scrollHeight > zone.clientHeight + 1) {
+        zone.classList.add('compact');
+        packMelds(zone);
+      }
       while (zone.scrollHeight > zone.clientHeight + 1 && scale > floor) {
         scale = Math.round((scale - 0.06) * 100) / 100;
         zone.style.setProperty('--meld-scale', String(scale));
+        packMelds(zone);
       }
     }
   }
+
+  let handLayout = { rows: false, style: '' };
 
   function fitHand(): void {
     const hand = root.querySelector<HTMLElement>('.hand');
@@ -1244,17 +1294,18 @@ export function createTable(controller: TableController, options: TableOptions):
     const width = cards[0].offsetWidth;
     const available = hand.clientWidth - 8;
     const overlap = Math.min(6, (available - width * cards.length) / (cards.length - 1));
-    const rows = window.innerWidth <= NARROW_PX && cards.length > 8 && width + overlap < width * MIN_VISIBLE;
+    const rows = narrowQuery.matches && cards.length > 8 && width + overlap < width * MIN_VISIBLE;
     hand.classList.toggle('rows', rows);
-    if (!rows) {
-      hand.style.setProperty('--gap', `${Math.max(overlap, -width * 0.72)}px`);
-      return;
+    hand.style.cssText = '';
+    if (!rows) hand.style.setProperty('--gap', `${Math.max(overlap, -width * 0.72)}px`);
+    else {
+      const perRow = Math.ceil(cards.length / 2);
+      const step = Math.min(width + 6, (available - width) / (perRow - 1));
+      hand.style.setProperty('--per-row', String(perRow));
+      hand.style.setProperty('--step', `${step}px`);
+      hand.style.setProperty('--spill', `${Math.max(0, width - step)}px`);
     }
-    const perRow = Math.ceil(cards.length / 2);
-    const step = Math.min(width + 6, (available - width) / (perRow - 1));
-    hand.style.setProperty('--per-row', String(perRow));
-    hand.style.setProperty('--step', `${step}px`);
-    hand.style.setProperty('--spill', `${Math.max(0, width - step)}px`);
+    handLayout = { rows, style: hand.style.cssText };
   }
 
   let lastLogKey = '';
