@@ -1,4 +1,5 @@
 import type { Card } from './cards';
+import { CHAT_MAX_LENGTH, isSticker, type ChatEntry, type StickerId } from './chat';
 import type { Action, GameState } from './game';
 import { DEFAULT_RULES, sanitizeRules, type RuleSet } from './rules';
 import type { PlayerView } from './view';
@@ -7,6 +8,7 @@ export const ROOM_CODE_LENGTH = 6;
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const NAME_MAX_LENGTH = 16;
 export const MESSAGE_MAX_BYTES = 4096;
+export const PASSWORD_MAX_LENGTH = 24;
 const MAX_CARDS_PER_ACTION = 30;
 
 export type RoomStatus = 'lobby' | 'playing';
@@ -19,8 +21,8 @@ export interface SeatInfo {
 }
 
 export type ClientMessage =
-  | { type: 'create'; name: string; seats: number; rules: RuleSet }
-  | { type: 'join'; room: string; name: string; token?: string }
+  | { type: 'create'; name: string; seats: number; rules: RuleSet; password?: string }
+  | { type: 'join'; room: string; name: string; token?: string; password?: string }
   | { type: 'seat'; seat: number }
   | { type: 'name'; name: string }
   | { type: 'ready'; ready: boolean }
@@ -30,13 +32,17 @@ export type ClientMessage =
   | { type: 'nextHand' }
   | { type: 'restart' }
   | { type: 'pong' }
-  | { type: 'eco'; t: number };
+  | { type: 'eco'; t: number }
+  | { type: 'chat'; text: string }
+  | { type: 'sticker'; id: StickerId };
 
 export type ServerMessage =
   | { type: 'joined'; room: string; seat: number; token: string }
-  | { type: 'room'; room: string; status: RoomStatus; host: number; you: number; seats: SeatInfo[]; seatsCount: number; rules: RuleSet }
-  | { type: 'state'; view: PlayerView; names: string[]; bots: boolean[]; votes: number; needed: number; voted: boolean; turnMs: number | null; turnTotalMs: number }
+  | { type: 'room'; room: string; status: RoomStatus; host: number; you: number; seats: SeatInfo[]; seatsCount: number; rules: RuleSet; watching: number; password?: string }
+  | { type: 'state'; view: PlayerView; names: string[]; bots: boolean[]; votes: number; needed: number; voted: boolean; turnMs: number | null; turnTotalMs: number; spectator: boolean }
   | { type: 'error'; code: string; message: string }
+  | { type: 'chat'; entry: ChatEntry }
+  | { type: 'chatLog'; entries: ChatEntry[] }
   | { type: 'ping' }
   | { type: 'eco'; t: number };
 
@@ -64,6 +70,16 @@ const INVISIBLE = new RegExp(
 export function sanitizeName(value: unknown): string {
   if (typeof value !== 'string') return '';
   return value.replace(INVISIBLE, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX_LENGTH);
+}
+
+export function sanitizePassword(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(INVISIBLE, '').trim().slice(0, PASSWORD_MAX_LENGTH);
+}
+
+export function sanitizeChat(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(INVISIBLE, ' ').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX_LENGTH);
 }
 
 function cardIds(value: unknown): number[] | null {
@@ -115,12 +131,14 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   switch (message.type) {
     case 'create': {
       const seats = seatsCount(message.seats);
-      return seats ? { type: 'create', name: sanitizeName(message.name), seats, rules: sanitizeRules(message.rules) } : null;
+      const password = sanitizePassword(message.password);
+      return seats ? { type: 'create', name: sanitizeName(message.name), seats, rules: sanitizeRules(message.rules), ...(password ? { password } : {}) } : null;
     }
     case 'join': {
       if (!isRoomCode(message.room)) return null;
       const token = typeof message.token === 'string' && message.token.length <= 64 ? message.token : undefined;
-      return { type: 'join', room: message.room, name: sanitizeName(message.name), ...(token ? { token } : {}) };
+      const password = sanitizePassword(message.password);
+      return { type: 'join', room: message.room, name: sanitizeName(message.name), ...(token ? { token } : {}), ...(password ? { password } : {}) };
     }
     case 'seat':
       return Number.isInteger(message.seat) ? { type: 'seat', seat: message.seat as number } : null;
@@ -136,6 +154,12 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       const action = parseAction(message.action);
       return action ? { type: 'action', action } : null;
     }
+    case 'chat': {
+      const text = sanitizeChat(message.text);
+      return text ? { type: 'chat', text } : null;
+    }
+    case 'sticker':
+      return isSticker(message.id) ? { type: 'sticker', id: message.id } : null;
     case 'eco':
       return typeof message.t === 'number' && Number.isFinite(message.t) ? { type: 'eco', t: message.t } : null;
     case 'start':

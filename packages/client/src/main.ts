@@ -2,11 +2,12 @@ import '@fontsource-variable/fredoka';
 import '@fontsource/roboto-condensed/latin-500.css';
 import '@fontsource/roboto-condensed/latin-700.css';
 import './style.css';
-import { DEFAULT_RULES, TARGETS, botAction, isRoomCode, normalizeRoomCode, sanitizeName, sanitizeRules, type ClientMessage, type RuleSet } from '@canastra/shared';
+import { DEFAULT_RULES, PASSWORD_MAX_LENGTH, TARGETS, botAction, isRoomCode, normalizeRoomCode, sanitizeName, sanitizePassword, sanitizeRules, type ClientMessage, type RuleSet } from '@canastra/shared';
 import { cardElement } from './cards';
+import { ChatWidget } from './chat';
 import { button, el } from './dom';
 import { LocalMatch, type TableController } from './local';
-import { OnlineMatch, OnlineSession, saveName, savedName, type RoomInfo } from './online';
+import { OnlineMatch, OnlineSession, saveName, savedName, savedPassword, watchKey, type RoomInfo } from './online';
 import { pingBadge } from './ping';
 import { startPresence } from './presence';
 import { rulesContent } from './rules-text';
@@ -23,6 +24,7 @@ let table: TableUi | null = null;
 let current: TableController | null = null;
 let session: OnlineSession | null = null;
 let onlineMatch: OnlineMatch | null = null;
+let chat: ChatWidget | null = null;
 const pace = import.meta.env.DEV && new URLSearchParams(location.search).has('rapido') ? 0.03 : 1;
 
 function loadConfig(): Config {
@@ -50,6 +52,7 @@ function show(screen: HTMLElement): void {
   if (!screen.classList.contains('table')) onlineMatch = null;
   app.replaceChildren(screen);
   app.style.visibility = 'visible';
+  if (document.activeElement?.closest('.chat-panel')) return;
   screen.querySelector<HTMLElement>('.button.primary')?.focus({ preventScroll: true });
 }
 
@@ -229,6 +232,15 @@ function nameField(): HTMLInputElement {
   return input;
 }
 
+function passwordField(placeholder: string): HTMLInputElement {
+  const input = el('input', 'text-input');
+  input.maxLength = PASSWORD_MAX_LENGTH;
+  input.placeholder = placeholder;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  return input;
+}
+
 function currentName(input: HTMLInputElement): string {
   const name = sanitizeName(input.value);
   saveName(name);
@@ -237,6 +249,7 @@ function currentName(input: HTMLInputElement): string {
 
 function onlineScreen(): HTMLElement {
   const name = nameField();
+  const password = passwordField('Sem senha');
   const code = el('input', 'text-input code-input');
   code.maxLength = 6;
   code.placeholder = 'CÓDIGO';
@@ -263,12 +276,14 @@ function onlineScreen(): HTMLElement {
     el('h3', 'section-title', 'Criar uma sala'),
     el('p', 'muted', 'Escolha o formato e as regras. Depois é só mandar o link para os amigos.'),
     ruleOptions(true),
+    el('label', 'field', el('span', 'option-label', 'Senha da sala (opcional)'), password),
     el(
       'div',
       'actions',
-      button('Criar sala', 'button primary big', () =>
-        startOnline({ type: 'create', name: currentName(name), seats: config.seats, rules: { ...config.rules } }),
-      ),
+      button('Criar sala', 'button primary big', () => {
+        const secret = sanitizePassword(password.value);
+        startOnline({ type: 'create', name: currentName(name), seats: config.seats, rules: { ...config.rules }, ...(secret ? { password: secret } : {}) });
+      }),
     ),
     el('h3', 'section-title', 'Entrar numa sala'),
     el('div', 'join-row', code, button('Entrar', 'button secondary', join)),
@@ -293,6 +308,33 @@ function joinScreen(room: string): HTMLElement {
     el('div', 'actions', button('Entrar', 'button primary big', enter), button('Voltar', 'button ghost', () => leaveOnline())),
   );
   setTimeout(() => name.focus(), 0);
+  return el('main', 'screen', panel);
+}
+
+function passwordScreen(room: string, message: string): HTMLElement {
+  const name = nameField();
+  const password = passwordField('Senha');
+  const enter = () => {
+    const secret = sanitizePassword(password.value);
+    if (!secret) {
+      password.focus();
+      return;
+    }
+    startOnline({ type: 'join', room, name: currentName(name), password: secret });
+  };
+  password.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') enter();
+  });
+  const panel = el(
+    'div',
+    'panel',
+    el('h2', '', `Sala ${room}`),
+    el('p', 'muted', message),
+    el('label', 'field', el('span', 'option-label', 'Seu nome'), name),
+    el('label', 'field', el('span', 'option-label', 'Senha da sala'), password),
+    el('div', 'actions', button('Entrar', 'button primary big', enter), button('Voltar', 'button ghost', () => leaveOnline())),
+  );
+  setTimeout(() => password.focus(), 0);
   return el('main', 'screen', panel);
 }
 
@@ -355,21 +397,31 @@ function lobbyScreen(info: RoomInfo): HTMLElement {
   });
   const others = info.seats.filter((seat, index) => seat.human && seat.connected && index !== info.host);
   const allReady = others.every((seat) => seat.ready);
-  const actions = info.host === you
+  const watching = you < 0;
+  const free = info.seats.some((seat) => !seat.human);
+  const actions = watching
+    ? []
+    : info.host === you
     ? [
         button('Começar partida', 'button primary big', () => current.send({ type: 'start' }), !allReady),
         button('Alterar regras', 'button ghost', () => openRoomConfig(info)),
       ]
     : [button(me?.ready ? 'Não estou pronto' : 'Estou pronto', `button ${me?.ready ? 'secondary' : 'primary'} big`, () => current.send({ type: 'ready', ready: !me?.ready }))];
-  const note = info.host === you ? (allReady ? 'Quando quiser, comece a partida. Os lugares livres viram bots.' : 'Esperando todos marcarem que estão prontos.') : 'Marque que está pronto e aguarde quem criou a sala começar.';
+  const note = watching
+    ? free
+      ? 'Você está assistindo. Tem lugar livre: clique em "Sentar aqui" para jogar.'
+      : 'Você está assistindo. A sala está cheia; se alguém sair, aparece "Sentar aqui" no lugar livre.'
+    : info.host === you ? (allReady ? 'Quando quiser, comece a partida. Os lugares livres viram bots.' : 'Esperando todos marcarem que estão prontos.') : 'Marque que está pronto e aguarde quem criou a sala começar.';
   const panel = el(
     'div',
     'panel setup lobby',
-    el('div', 'lobby-head', el('h2', '', `Sala ${info.room}`), pingBadge(() => current.latency)),
+    el('div', 'lobby-head', el('h2', '', `Sala ${info.room}`), pingBadge(() => current.latency), chat?.button() ?? null),
     el('p', 'muted', rulesSummary(info.rules)),
     el('div', 'join-row', link, copy),
+    info.password ? el('p', 'muted room-password', 'Senha da sala: ', el('b', '', info.password)) : null,
     el('ul', 'lobby-seats', ...rows),
-    el('label', 'field', el('span', 'option-label', 'Seu nome'), name),
+    info.watching > 0 ? el('p', 'muted', info.watching === 1 ? '1 pessoa assistindo' : `${info.watching} pessoas assistindo`) : null,
+    watching ? null : el('label', 'field', el('span', 'option-label', 'Seu nome'), name),
     el('p', 'muted', note),
     el('div', 'actions', ...actions, button('Sair da sala', 'button ghost', () => leaveOnline())),
   );
@@ -439,7 +491,14 @@ function confirmLeave(text: string, onLeave: () => void): void {
   backdrop.querySelector<HTMLElement>('.button.primary')?.focus();
 }
 
+function closeChat(): void {
+  chat?.destroy();
+  chat = null;
+  document.body.classList.remove('chat-open');
+}
+
 function leaveOnline(): void {
+  closeChat();
   session?.close();
   session = null;
   onlineMatch = null;
@@ -473,6 +532,7 @@ function resumeRoom(room: string): void {
 let reconnectBanner: HTMLElement | null = null;
 
 function startOnline(first: ClientMessage): void {
+  closeChat();
   session?.close();
   onlineMatch = null;
   show(messageScreen('Conectando', 'Entrando na sala...', true));
@@ -498,16 +558,20 @@ function startOnline(first: ClientMessage): void {
       current = match;
       const ui = createTable(match, {
         onMenu: () =>
-          confirmLeave('Você sai da sala, e um bot joga no seu lugar. Dá para voltar pelo botão "Voltar para a sala" na tela inicial enquanto a partida durar.', () => leaveOnline()),
+          match.spectator
+            ? leaveOnline()
+            : confirmLeave('Você sai da sala, e um bot joga no seu lugar. Dá para voltar pelo botão "Voltar para a sala" na tela inicial enquanto a partida durar.', () => leaveOnline()),
         onRules: () => openRules(match.view().rules),
         onRestart: () => match.restart(),
+        chatButton: () => chat?.button() ?? el('span', ''),
       });
       show(ui.root);
       onlineMatch = match;
       table = ui;
       ui.mounted(created.view.log.length === 0);
     },
-    error(message) {
+    error(message, code) {
+      if (code === 'chat-limit' && chat?.notice(message)) return;
       if (onlineMatch) onlineMatch.failed(message);
       else {
         const panel = app.querySelector('.panel');
@@ -516,8 +580,21 @@ function startOnline(first: ClientMessage): void {
         panel?.append(note);
       }
     },
-    failure(message) {
+    chat(entry) {
+      if (created === session) chat?.receive(entry);
+    },
+    chatLog() {
+      if (created === session) chat?.setLog();
+    },
+    failure(message, code) {
       if (created !== session) return;
+      closeChat();
+      if ((code === 'password-required' || code === 'wrong-password') && first.type === 'join') {
+        session = null;
+        onlineMatch = null;
+        show(passwordScreen(first.room, message));
+        return;
+      }
       if (/não existe|já foi fechada/.test(message)) rememberRoom(null);
       session = null;
       onlineMatch = null;
@@ -532,9 +609,11 @@ function startOnline(first: ClientMessage): void {
     },
   });
   session = created;
+  chat = new ChatWidget(created);
 }
 
 function startMatch(practice = false): void {
+  closeChat();
   session?.close();
   session = null;
   const controller = new LocalMatch(config.seats, { ...config.rules }, pace, practice);
@@ -569,7 +648,17 @@ if (isRoomCode(invited)) {
   } catch {
     token = null;
   }
+  let watched = false;
+  try {
+    watched = localStorage.getItem(watchKey(invited)) === '1';
+  } catch {
+    watched = false;
+  }
   if (token) startOnline({ type: 'join', room: invited, name: savedName(), token });
+  else if (watched) {
+    const secret = savedPassword(invited);
+    startOnline({ type: 'join', room: invited, name: savedName(), ...(secret ? { password: secret } : {}) });
+  }
   else show(joinScreen(invited));
 } else show(homeScreen());
 

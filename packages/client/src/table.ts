@@ -10,6 +10,7 @@ export interface TableOptions {
   onMenu: () => void;
   onRules: () => void;
   onRestart: () => void;
+  chatButton?: () => HTMLElement;
 }
 
 export interface TableUi {
@@ -69,6 +70,7 @@ const MIN_VISIBLE = 0.5;
 const LONG_MELD = 4;
 const SCROLL_KEEP = ['.felt', '.melds.theirs', '.melds.ours'];
 const phoneQuery = window.matchMedia('(max-width: 760px) and (orientation: portrait)');
+const shortQuery = window.matchMedia('(max-height: 520px) and (orientation: landscape)');
 const narrowQuery = window.matchMedia(`(max-width: ${NARROW_PX}px)`);
 const CENTER_PHASE_MS = 1150;
 const SPREAD_CARD_MS = 480;
@@ -86,8 +88,17 @@ export function createTable(controller: TableController, options: TableOptions):
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
 
-  const me = controller.seat;
-  const myTeam = teamOf(me);
+  const watching = controller.spectator === true;
+  let base = controller.seat;
+  const me = watching ? -1 : base;
+  let myTeam = teamOf(base);
+  const teamLabels = watching
+    ? controller.view().seats === 4
+      ? ['Dupla 1', 'Dupla 2']
+      : [controller.names[0], controller.names[1]]
+    : myTeam === 0
+      ? TEAM_LABELS
+      : [TEAM_LABELS[1], TEAM_LABELS[0]];
 
   function notify(text: string, error = true): void {
     if (error) sound.play('error');
@@ -196,14 +207,14 @@ export function createTable(controller: TableController, options: TableOptions):
       if (view.minimo[team] <= previous[team]) continue;
       const entry = [...view.log].reverse().find((item) => item.type === 'vulneravel');
       const seat = entry && entry.seat !== null ? entry.seat : null;
-      const who = seat === me ? 'Você' : seat !== null ? controller.names[seat] : team === myTeam ? 'Sua dupla' : 'A outra dupla';
+      const who = seat === me ? 'Você' : seat !== null ? controller.names[seat] : watching ? teamLabels[team] : team === myTeam ? 'Sua dupla' : 'A outra dupla';
       notify(`${who} não abriu com ${previous[team]}: os jogos voltaram para a mão. Agora a abertura é ${view.minimo[team]}.`);
     }
   }
 
   function clickMonte(view: PlayerView): void {
     if (!myTurn(view)) {
-      notify('Aguarde a sua vez.');
+      notify(watching ? 'Você está só assistindo.' : 'Aguarde a sua vez.');
       return;
     }
     if (view.phase !== 'comprar') {
@@ -266,14 +277,14 @@ export function createTable(controller: TableController, options: TableOptions):
     perform({ type: 'adicionar', meld: meld.id, cards: [...selection] });
   }
 
-  function revealedCards(cards: readonly Card[]): HTMLElement {
+  function revealedCards(cards: readonly Card[], peek = false): HTMLElement {
     return el(
       'div',
-      'revealed',
+      peek ? 'revealed peek' : 'revealed',
       ...cards.map((card, index) => {
         const face = cardElement(card);
         face.classList.add('rv-face');
-        const item = el('div', 'revealed-card', el('div', 'rv-inner', cardBack('rv-back'), face), el('span', 'deduct', `-${cardPoints(card)}`));
+        const item = el('div', 'revealed-card', el('div', 'rv-inner', cardBack('rv-back'), face), peek ? null : el('span', 'deduct', `-${cardPoints(card)}`));
         item.style.setProperty('--i', String(index));
         return item;
       }),
@@ -284,14 +295,17 @@ export function createTable(controller: TableController, options: TableOptions):
     const team = teamOf(seat);
     const count = seatHold.get(seat) ?? view.handCounts[seat];
     const shown = revealing(view) ? view.revealed?.[seat] ?? null : null;
+    const peek = watching && !shown && !phoneQuery.matches && !shortQuery.matches ? view.revealed?.[seat] ?? null : null;
     const backs = shown
       ? revealedCards(shown)
-      : el('div', 'backs', ...Array.from({ length: count }, () => cardBack('mini')));
+      : peek
+        ? revealedCards(sortHand(peek, sortMode), true)
+        : el('div', 'backs', ...Array.from({ length: count }, () => cardBack('mini')));
     if (!shown) backs.style.setProperty('--count', String(Math.max(1, count)));
     if (!shown) backs.dataset.anchor = `hand-${seat}`;
     const lost = shown ? shown.reduce((sum, card) => sum + cardPoints(card), 0) : 0;
     const name = el('span', 'seat-name', controller.names[seat]);
-    const tags = el('span', 'seat-tags', controller.bots[seat] ? el('span', 'tag', 'bot') : null, team === myTeam ? el('span', 'tag team-us', 'parceiro') : null);
+    const tags = el('span', 'seat-tags', controller.bots[seat] ? el('span', 'tag', 'bot') : null, team === myTeam && !watching ? el('span', 'tag team-us', 'parceiro') : null);
     const countLabel = shown ? el('span', 'seat-count lost', lost > 0 ? `-${lost} pontos` : 'sem cartas') : el('span', 'seat-count', plural(count, 'carta', 'cartas'));
     const avatar = el('span', 'avatar', el('span', 'avatar-initial', (controller.names[seat] || '?').slice(0, 1).toUpperCase()), el('span', 'avatar-count', shown ? (lost > 0 ? `-${lost}` : '0') : String(count)));
     const element = el('div', `seat seat-${position} team-${team === myTeam ? 'us' : 'them'}${shown ? ' revealing' : ''}`, avatar, el('div', 'seat-head', name, tags), backs, countLabel);
@@ -360,7 +374,17 @@ export function createTable(controller: TableController, options: TableOptions):
 
   function meldZone(view: PlayerView, team: number): HTMLElement {
     const melds = view.melds.filter((meld) => meld.team === team);
-    const label = team === myTeam ? (view.seats === 4 ? 'Jogos da nossa dupla' : 'Seus jogos') : view.seats === 4 ? 'Jogos da outra dupla' : 'Jogos do adversário';
+    const label = watching
+      ? view.seats === 4
+        ? `Jogos da ${teamLabels[team]}`
+        : `Jogos de ${teamLabels[team]}`
+      : team === myTeam
+        ? view.seats === 4
+          ? 'Jogos da nossa dupla'
+          : 'Seus jogos'
+        : view.seats === 4
+          ? 'Jogos da outra dupla'
+          : 'Jogos do adversário';
     const morto = view.mortoCount[team] > 0 ? el('span', 'tag morto-ok', view.mortoCount[team] > 1 ? 'pegou os 2 mortos' : 'pegou o morto') : null;
     const ours = team === myTeam;
     const items = melds.map((meld) => meldElement(view, meld));
@@ -396,7 +420,7 @@ export function createTable(controller: TableController, options: TableOptions):
         if (target.closest('.meld') || selection.size === 0) return;
         const current = controller.view();
         const top = current.lixo[current.lixo.length - 1];
-        if (!myTurn(current)) notify('Aguarde a sua vez.');
+        if (!myTurn(current)) notify(watching ? 'Você está só assistindo.' : 'Aguarde a sua vez.');
         else if (current.phase === 'comprar' && choosingMeld && top) {
           if (formsMeld([top, ...cardsOf(current, selection)])) perform({ type: 'pegarLixo', cards: [...selection] });
           else sound.play('error');
@@ -512,7 +536,7 @@ export function createTable(controller: TableController, options: TableOptions):
       ['Total da mão', (team) => String(result.teams[team].total)],
     ];
     const order = [myTeam, 1 - myTeam];
-    const head = el('tr', '', el('th', ''), ...order.map((team) => el('th', team === myTeam ? 'us' : 'them', TEAM_LABELS[team === myTeam ? 0 : 1])));
+    const head = el('tr', '', el('th', ''), ...order.map((team) => el('th', team === myTeam ? 'us' : 'them', teamLabels[team])));
     return el(
       'table',
       'score-table',
@@ -527,27 +551,35 @@ export function createTable(controller: TableController, options: TableOptions):
     const result = view.history[view.history.length - 1];
     if (!result) return null;
     const finished = view.phase === 'fimDePartida';
-    const title = finished
+    const title = watching
+      ? finished
+        ? `${teamLabels[view.winner ?? 0]} venceu a partida`
+        : result.batida === null
+          ? `Fim da mão ${result.hand}: o monte acabou`
+          : `Fim da mão ${result.hand}: ${batedor(view) ?? `${teamLabels[result.batida]} bateu`}`
+      : finished
       ? view.winner === myTeam
         ? view.seats === 4
           ? 'Sua dupla venceu a partida!'
           : 'Você venceu a partida!'
         : view.seats === 4
           ? 'A outra dupla venceu a partida'
-          : `${controller.names[(me + 1) % view.seats]} venceu a partida`
+          : `${controller.names[(base + 1) % view.seats]} venceu a partida`
       : result.batida === null
         ? `Fim da mão ${result.hand}: o monte acabou`
         : `Fim da mão ${result.hand}: ${batedor(view) ?? (result.batida === myTeam ? (view.seats === 4 ? 'sua dupla bateu' : 'você bateu') : 'a outra dupla bateu')}`;
     const totals = el(
       'p',
       'totals',
-      `Placar: ${TEAM_LABELS[0]} ${view.scores[myTeam]} × ${view.scores[1 - myTeam]} ${TEAM_LABELS[1]} (${view.rules.meta === 0 ? 'partida de uma mão' : `meta ${view.rules.meta}`})`,
+      `Placar: ${teamLabels[myTeam]} ${view.scores[myTeam]} × ${view.scores[1 - myTeam]} ${teamLabels[1 - myTeam]} (${view.rules.meta === 0 ? 'partida de uma mão' : `meta ${view.rules.meta}`})`,
     );
     const waiting = controller.waitingNext;
     const nextLabel = waiting?.voted ? `Aguardando os outros (${waiting.votes}/${waiting.needed})` : 'Próxima mão';
     const restart =
       controller.isHost === false ? el('p', 'muted', 'Aguardando quem criou a sala começar outra partida.') : button('Jogar de novo', 'button primary', options.onRestart);
-    const actions = finished
+    const actions = watching
+      ? el('div', 'actions', el('p', 'muted', finished ? 'Aguardando quem criou a sala começar outra partida.' : `Aguardando os jogadores (${waiting?.votes ?? 0}/${waiting?.needed ?? 0})`), button('Sair', 'button secondary', options.onMenu))
+      : finished
       ? el('div', 'actions', restart, button('Menu', 'button secondary', options.onMenu))
       : el('div', 'actions', button(nextLabel, 'button primary', () => controller.nextHand(), Boolean(waiting?.voted)));
     const key = `${view.handNumber}:${view.phase}`;
@@ -560,7 +592,7 @@ export function createTable(controller: TableController, options: TableOptions):
     const entry = [...view.log].reverse().find((item) => item.type === 'bater');
     if (!entry || entry.seat === null) return null;
     if (entry.seat === me) return 'você bateu';
-    const partner = teamOf(entry.seat) === myTeam ? ' (sua dupla)' : '';
+    const partner = !watching && teamOf(entry.seat) === myTeam ? ' (sua dupla)' : '';
     return `${controller.names[entry.seat]}${partner} bateu`;
   }
 
@@ -805,7 +837,7 @@ export function createTable(controller: TableController, options: TableOptions):
       } else if (entry.type === 'bater') {
         const team = teamOf(entry.seat);
         const title = entry.seat === me ? 'Você bateu!' : `${controller.names[entry.seat]} bateu!`;
-        banner(title, `+100 para ${team === myTeam ? 'nós' : 'eles'}`, team === myTeam ? 'us' : 'them');
+        banner(title, `+100 para ${watching ? teamLabels[team] : team === myTeam ? 'nós' : 'eles'}`, team === myTeam ? 'us' : 'them');
       }
     }
   }
@@ -823,7 +855,7 @@ export function createTable(controller: TableController, options: TableOptions):
     return el(
       'div',
       `breakdown ${team === myTeam ? 'us' : 'them'}`,
-      el('h4', '', TEAM_LABELS[team === myTeam ? 0 : 1]),
+      el('h4', '', teamLabels[team]),
       ...rows.map(([label, value]) => el('div', 'breakdown-row', el('span', '', label), el('b', '', String(value)))),
       el('div', 'breakdown-row total', el('span', '', 'Total agora'), el('b', '', String(total))),
     );
@@ -843,7 +875,7 @@ export function createTable(controller: TableController, options: TableOptions):
   function topBar(view: PlayerView): HTMLElement {
     const score = (team: number) => {
       const mesa = view.phase === 'comprar' || view.phase === 'jogar' ? tablePoints(view.melds, team) : 0;
-      const element = el('span', `score ${team === myTeam ? 'us' : 'them'}`, el('small', '', TEAM_LABELS[team === myTeam ? 0 : 1]), el('b', '', String(view.scores[team] + mesa)));
+      const element = el('span', `score ${team === myTeam ? 'us' : 'them'}`, el('small', '', teamLabels[team]), el('b', '', String(view.scores[team] + mesa)));
       element.dataset.score = String(team);
       return element;
     };
@@ -863,6 +895,8 @@ export function createTable(controller: TableController, options: TableOptions):
       scoresElement(score(myTeam), score(1 - myTeam), toggle, details),
       el('span', 'bar-info', view.rules.meta === 0 ? metaLabel(0) : `Mão ${view.handNumber} · meta ${view.rules.meta}`),
       controller.latency !== undefined ? pingBadge(() => controller.latency) : null,
+      watchersBadge(),
+      options.chatButton?.() ?? null,
       controller.sandbox ? button('Voltar jogada', 'button ghost small', () => controller.sandbox?.undo(), !controller.sandbox.canUndo()) : null,
       controller.sandbox ? button(paletteOpen ? 'Fechar cartas' : 'Cartas', `button small ${paletteOpen ? 'primary' : 'ghost'}`, togglePalette) : null,
       soundButton(),
@@ -871,6 +905,46 @@ export function createTable(controller: TableController, options: TableOptions):
   }
 
   let menuOpen = false;
+
+  function watchersBadge(): HTMLElement | null {
+    const count = controller.watchers ?? 0;
+    if (count <= 0) return null;
+    const badge = el('span', 'watchers', `👁 ${count}`);
+    badge.title = count === 1 ? '1 pessoa assistindo' : `${count} pessoas assistindo`;
+    badge.setAttribute('aria-label', badge.title);
+    return badge;
+  }
+
+  let rotating = false;
+
+  function rotate(): void {
+    const seats = controller.view().seats;
+    base = (base + 1) % seats;
+    myTeam = teamOf(base);
+    seatHold.clear();
+    rotating = true;
+    sound.play('select');
+    render();
+    rotating = false;
+  }
+
+  function watchDock(view: PlayerView): HTMLElement {
+    const cards = sortHand(view.revealed?.[base] ?? [], sortMode).map((card, index) => {
+      const element = cardElement(card);
+      element.style.setProperty('--i', String(index));
+      return element;
+    });
+    const hand = el('div', `hand${handLayout.rows ? ' rows' : ''}`, ...cards);
+    hand.style.cssText = handLayout.style;
+    hand.dataset.anchor = `hand-${base}`;
+    const active = view.turn === base && (view.phase === 'comprar' || view.phase === 'jogar');
+    const owner = el('span', `watch-owner team-${teamOf(base) === myTeam ? 'us' : 'them'}`, `Mão de ${controller.names[base]}`, controller.bots[base] ? el('span', 'tag', 'bot') : null);
+    const head = el('div', 'watch-bar', owner, el('span', 'watch-note', 'Você está assistindo'), button('Girar mesa ↻', 'button ghost small', rotate));
+    const dock = el('div', `dock watching${active ? ' active' : ''}`, head, hand);
+    dock.dataset.anchor = `seat-${base}`;
+    if (controller.turnTimer !== undefined) dock.prepend(active && controller.turnTimer ? timerBar(controller.turnTimer) : el('div', 'turn-bar idle'));
+    return dock;
+  }
 
   function hudElement(view: PlayerView): HTMLElement {
     const toggleMenu = button('☰', `button ghost hud-menu${menuOpen ? ' open' : ''}`, () => {
@@ -900,8 +974,8 @@ export function createTable(controller: TableController, options: TableOptions):
     const board = el(
       'button',
       'hud-score',
-      el('span', 'us', el('small', '', 'nós'), el('b', '', String(total(myTeam)))),
-      el('span', 'them', el('small', '', 'eles'), el('b', '', String(total(1 - myTeam)))),
+      el('span', 'us', el('small', '', watching ? teamLabels[myTeam] : 'nós'), el('b', '', String(total(myTeam)))),
+      el('span', 'them', el('small', '', watching ? teamLabels[1 - myTeam] : 'eles'), el('b', '', String(total(1 - myTeam)))),
     );
     board.type = 'button';
     board.setAttribute('aria-label', 'Ver o placar e os pontos');
@@ -916,7 +990,7 @@ export function createTable(controller: TableController, options: TableOptions):
       detailsOpen = false;
       render(false);
     });
-    return el('div', 'hud', toggleMenu, panel, board, details, controller.latency !== undefined ? pingBadge(() => controller.latency) : null);
+    return el('div', 'hud', toggleMenu, panel, board, details, controller.latency !== undefined ? pingBadge(() => controller.latency) : null, watchersBadge(), options.chatButton?.() ?? null);
   }
 
   let paletteOpen = controller.sandbox !== undefined;
@@ -1346,20 +1420,22 @@ export function createTable(controller: TableController, options: TableOptions):
     lastHandNumber = view.handNumber;
     const latest = changed ? view.log[view.log.length - 1] : undefined;
     const actor = latest && latest.seat !== null ? latest.seat : null;
+    const owner = watching ? base : me;
     playSounds(view, latest, newHand);
     return {
       stagger: newHand,
-      flights: actor !== null && actor !== me && !newHand && latest?.type === 'comprar' ? [{ from: 'monte', to: `hand-${actor}`, count: 1 }] : [],
+      flights: actor !== null && actor !== owner && !newHand && latest?.type === 'comprar' ? [{ from: 'monte', to: `hand-${actor}`, count: 1 }] : [],
       forceFresh: (element: HTMLElement) => newHand && element.closest('.hand') !== null,
-      vanishTarget: latest?.type === 'pegarLixo' && actor !== me ? `hand-${actor}` : null,
+      vanishTarget: latest?.type === 'pegarLixo' && actor !== owner ? `hand-${actor}` : null,
       sourceFor(element: HTMLElement): string | null {
         if (element.closest('.revealed')) return null;
         const inHand = element.closest('.hand') !== null;
         if (newHand) return inHand ? 'monte' : null;
+        if (rotating) return inHand ? `hand-${base}` : null;
         if (!latest) return null;
         if (inHand) {
-          if (latest?.type === 'morto' && actor === me) return null;
-          if (latest?.type === 'pegarLixo' && actor === me) return 'lixo';
+          if (latest?.type === 'morto' && actor === owner) return null;
+          if (latest?.type === 'pegarLixo' && actor === owner) return 'lixo';
           return 'monte';
         }
         if (actor !== null && actor !== me) return `hand-${actor}`;
@@ -1380,18 +1456,21 @@ export function createTable(controller: TableController, options: TableOptions):
     const previousCards = new Map<string, HTMLElement>();
     for (const element of root.querySelectorAll<HTMLElement>('.card[data-id]')) previousCards.set(element.dataset.id as string, element);
     const positions = view.seats === 4 ? ['bottom', 'left', 'top', 'right'] : ['bottom', 'top'];
-    const others = Array.from({ length: view.seats }, (_, i) => i).filter((seat) => seat !== me);
-    const seatElements = others.map((seat) => seatElement(view, seat, positions[(seat - me + view.seats) % view.seats]));
+    const others = Array.from({ length: view.seats }, (_, i) => i).filter((seat) => seat !== base);
+    const seatElements = others.map((seat) => seatElement(view, seat, positions[(seat - base + view.seats) % view.seats]));
+    if (rotating) for (const element of seatElements) element.classList.add('rotate-in');
     const phone = phoneQuery.matches;
     root.classList.toggle('phone', phone);
     const felt = el('div', `felt seats-${view.seats}`, ...seatElements, meldZone(view, 1 - myTeam), centerElement(view), meldZone(view, myTeam), phone ? hudElement(view) : null);
     if (view.lixo.length === 0) lixoOpen = false;
-    const dock = el(
-      'div',
-      `dock${myTurn(view) ? ' active' : ''}${canTakeLixo(view) ? ' take-lixo' : ''}${performance.now() < mortoArrivingUntil ? ' morto-arriving' : ''}`,
-      handElement(view),
-    );
-    if (controller.turnTimer !== undefined) dock.prepend(myTurn(view) && controller.turnTimer ? timerBar(controller.turnTimer) : el('div', 'turn-bar idle'));
+    const dock = watching
+      ? watchDock(view)
+      : el(
+          'div',
+          `dock${myTurn(view) ? ' active' : ''}${canTakeLixo(view) ? ' take-lixo' : ''}${performance.now() < mortoArrivingUntil ? ' morto-arriving' : ''}`,
+          handElement(view),
+        );
+    if (controller.turnTimer !== undefined && !watching) dock.prepend(myTurn(view) && controller.turnTimer ? timerBar(controller.turnTimer) : el('div', 'turn-bar idle'));
     dock.addEventListener('click', (event) => {
       const current = controller.view();
       if (!canTakeLixo(current)) return;
@@ -1435,6 +1514,7 @@ export function createTable(controller: TableController, options: TableOptions):
   document.addEventListener('keydown', onKey);
   const onPhoneChange = () => render(false);
   phoneQuery.addEventListener('change', onPhoneChange);
+  shortQuery.addEventListener('change', onPhoneChange);
   const observer = new ResizeObserver(() => {
     fitHand();
     fitMelds();
@@ -1459,6 +1539,7 @@ export function createTable(controller: TableController, options: TableOptions):
       endDrag();
       document.removeEventListener('keydown', onKey);
       phoneQuery.removeEventListener('change', onPhoneChange);
+      shortQuery.removeEventListener('change', onPhoneChange);
       observer.disconnect();
       if (toastTimer) clearTimeout(toastTimer);
       controller.dispose();

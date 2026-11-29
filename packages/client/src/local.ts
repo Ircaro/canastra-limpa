@@ -56,6 +56,8 @@ export interface TableController {
   readonly waitingNext?: { votes: number; needed: number; voted: boolean };
   readonly turnTimer?: { endsAt: number; total: number } | null;
   readonly isHost?: boolean;
+  readonly spectator?: boolean;
+  readonly watchers?: number;
   readonly latency?: number | null;
   onError?(listener: (message: string) => void): void;
   view(): PlayerView;

@@ -9,6 +9,10 @@ import {
   nextRandom,
   randomSeed,
   viewFor,
+  CHAT_BURST,
+  CHAT_HISTORY,
+  CHAT_WINDOW_MS,
+  type ChatEntry,
   type ClientMessage,
   type GameState,
   type RuleSet,
@@ -29,6 +33,13 @@ interface Occupant {
   ready: boolean;
   voted: boolean;
   offlineSince: number | null;
+  said: number[];
+}
+
+interface Spectator {
+  socket: Socket;
+  name: string;
+  said: number[];
 }
 
 export const TURN_MS = Number(process.env.TURN_MS ?? 30_000);
@@ -40,6 +51,7 @@ const PING_EVERY_MS = 25_000;
 const BOT_PACE = Number(process.env.BOT_PACE ?? 1);
 const DELAYS = { comprar: 900, jogar: 700, descartar: 800 };
 const BOT_NAMES = ['Ana', 'Beto', 'Duda', 'Caio'];
+export const MAX_SPECTATORS = 8;
 
 function now(): number {
   return performance.now();
@@ -47,6 +59,9 @@ function now(): number {
 
 export class Room {
   private seats: (Occupant | null)[];
+  private readonly spectators = new Set<Spectator>();
+  private readonly chat: ChatEntry[] = [];
+  private nextChatId = 1;
   private host = 0;
   private status: 'lobby' | 'playing' = 'lobby';
   private state: GameState | null = null;
@@ -69,11 +84,12 @@ export class Room {
     seatsCount: number,
     private rules: RuleSet,
     private readonly onEmpty: (room: Room) => void,
+    private readonly password = '',
   ) {
     this.seats = Array.from({ length: seatsCount }, () => null);
   }
 
-  join(socket: Socket, name: string, token?: string): { seat: number; token: string } | { error: string; code: string } {
+  join(socket: Socket, name: string, token?: string, password = ''): { seat: number; token: string } | { error: string; code: string } {
     const existing = token ? this.seats.findIndex((occupant) => occupant?.token === token) : -1;
     if (existing >= 0) {
       const occupant = this.seats[existing] as Occupant;
@@ -82,19 +98,41 @@ export class Room {
       occupant.offlineSince = null;
       if (name) occupant.name = name;
       this.afterPresenceChange();
+      this.sendChatLog(socket);
       return { seat: existing, token: occupant.token };
     }
-    if (this.status === 'playing') return { error: 'Essa partida já começou. Peça para quem criou a sala te chamar na próxima.', code: 'in-game' };
+    if (this.password && !password) return { error: 'Essa sala tem senha. Peça para quem está jogando.', code: 'password-required' };
+    if (this.password && password !== this.password) return { error: 'Senha errada. Confira com quem está na sala.', code: 'wrong-password' };
     const free = this.seats.findIndex((occupant) => occupant === null);
-    if (free < 0) return { error: 'A sala está cheia.', code: 'room-full' };
-    const occupant: Occupant = { token: randomBytes(18).toString('base64url'), name: name || `Jogador ${free + 1}`, socket, ready: false, voted: false, offlineSince: null };
-    this.seats[free] = occupant;
-    if (!this.seats[this.host]) this.host = free;
+    if (this.status === 'playing' || free < 0) return this.watch(socket, name);
+    return this.sit({ socket, name }, free);
+  }
+
+  private watch(socket: Socket, name: string): { seat: number; token: string } | { error: string; code: string } {
+    if (this.spectators.size >= MAX_SPECTATORS) return { error: 'A sala já está cheia, inclusive de gente assistindo.', code: 'room-full' };
+    this.spectators.add({ socket, name: name || 'Visitante', said: [] });
+    this.broadcastRoom();
+    if (this.state) this.sendState(socket, -1);
+    this.sendChatLog(socket);
+    return { seat: -1, token: '' };
+  }
+
+  private sit(guest: { socket: Socket; name: string; said?: number[] }, seat: number): { seat: number; token: string } {
+    const occupant: Occupant = { token: randomBytes(18).toString('base64url'), name: guest.name || `Jogador ${seat + 1}`, socket: guest.socket, ready: false, voted: false, offlineSince: null, said: guest.said ?? [] };
+    this.seats[seat] = occupant;
+    if (!this.seats[this.host]) this.host = seat;
     this.afterPresenceChange();
-    return { seat: free, token: occupant.token };
+    if (!guest.said) this.sendChatLog(guest.socket);
+    return { seat, token: occupant.token };
   }
 
   detach(socket: Socket): void {
+    const spectator = this.spectatorOf(socket);
+    if (spectator) {
+      this.spectators.delete(spectator);
+      this.broadcastRoom();
+      return;
+    }
     const seat = this.seatOf(socket);
     if (seat < 0) return;
     const occupant = this.seats[seat] as Occupant;
@@ -104,6 +142,17 @@ export class Room {
   }
 
   handle(socket: Socket, message: ClientMessage): void {
+    const spectator = this.spectatorOf(socket);
+    if (message.type === 'chat' || message.type === 'sticker') {
+      const seat = spectator ? -1 : this.seatOf(socket);
+      const speaker = spectator ?? this.seats[seat];
+      if (speaker) this.say(socket, speaker, seat, message);
+      return;
+    }
+    if (spectator) {
+      this.handleSpectator(spectator, message);
+      return;
+    }
     const seat = this.seatOf(socket);
     if (seat < 0) return;
     const occupant = this.seats[seat] as Occupant;
@@ -153,11 +202,42 @@ export class Room {
     }
   }
 
+  private say(socket: Socket, speaker: { name: string; said: number[] }, seat: number, message: Extract<ClientMessage, { type: 'chat' | 'sticker' }>): void {
+    const time = now();
+    const recent = speaker.said.filter((at) => time - at < CHAT_WINDOW_MS);
+    if (recent.length >= CHAT_BURST) {
+      speaker.said = recent;
+      this.error(socket, 'chat-limit', 'Calma! Espere uns segundos para mandar de novo.');
+      return;
+    }
+    speaker.said = [...recent, time];
+    if (seat >= 0) this.lastHumanAt = time;
+    const entry: ChatEntry = { id: this.nextChatId++, seat, name: speaker.name, ...(message.type === 'chat' ? { text: message.text } : { sticker: message.id }) };
+    this.chat.push(entry);
+    if (this.chat.length > CHAT_HISTORY) this.chat.splice(0, this.chat.length - CHAT_HISTORY);
+    const payload = JSON.stringify({ type: 'chat', entry });
+    for (const occupant of this.seats) if (occupant?.socket?.open) occupant.socket.send(payload);
+    for (const watcher of this.spectators) if (watcher.socket.open) watcher.socket.send(payload);
+  }
+
+  private sendChatLog(socket: Socket): void {
+    this.send(socket, { type: 'chatLog', entries: this.chat });
+  }
+
+  private handleSpectator(spectator: Spectator, message: ClientMessage): void {
+    if (message.type === 'name' && message.name) spectator.name = message.name;
+    if (message.type !== 'seat' || this.status !== 'lobby' || message.seat < 0 || message.seat >= this.seats.length || this.seats[message.seat]) return;
+    this.spectators.delete(spectator);
+    const joined = this.sit(spectator, message.seat);
+    this.send(spectator.socket, { type: 'joined', room: this.code, seat: joined.seat, token: joined.token });
+  }
+
   tick(): void {
     const time = now();
     if (time - this.lastPing >= PING_EVERY_MS) {
       this.lastPing = time;
       for (const occupant of this.seats) if (occupant?.socket?.open) occupant.socket.send('{"type":"ping"}');
+      for (const spectator of this.spectators) if (spectator.socket.open) spectator.socket.send('{"type":"ping"}');
     }
     if (this.status === 'lobby') {
       let changed = false;
@@ -182,10 +262,17 @@ export class Room {
 
   stop(): void {
     this.clearTimers();
+    for (const spectator of this.spectators) spectator.socket.close();
+    this.spectators.clear();
   }
 
   humans(): number {
     return this.seats.filter((occupant) => occupant?.socket).length;
+  }
+
+  private spectatorOf(socket: Socket): Spectator | undefined {
+    for (const spectator of this.spectators) if (spectator.socket === socket) return spectator;
+    return undefined;
   }
 
   private seatOf(socket: Socket): number {
@@ -391,33 +478,36 @@ export class Room {
 
   private broadcastRoom(): void {
     const seats = this.seatInfos();
+    const message = { type: 'room' as const, room: this.code, status: this.status, host: this.host, seats, seatsCount: this.seats.length, rules: this.rules, watching: this.spectators.size };
     this.seats.forEach((occupant, seat) => {
-      if (!occupant?.socket) return;
-      this.send(occupant.socket, { type: 'room', room: this.code, status: this.status, host: this.host, you: seat, seats, seatsCount: this.seats.length, rules: this.rules });
+      if (occupant?.socket) this.send(occupant.socket, { ...message, you: seat, ...(this.password ? { password: this.password } : {}) });
+    });
+    for (const spectator of this.spectators) this.send(spectator.socket, { ...message, you: -1 });
+  }
+
+  private sendState(socket: Socket, seat: number): void {
+    const state = this.state;
+    if (!state) return;
+    const humans = this.seats.filter((occupant) => occupant?.socket);
+    this.send(socket, {
+      type: 'state',
+      view: seat >= 0 ? viewFor(state, seat) : { ...viewFor(state, 0), hand: [], revealed: state.hands.map((hand) => hand.map((card) => ({ ...card }))) },
+      names: this.names(),
+      bots: this.seats.map((_, index) => this.isBot(index)),
+      votes: humans.filter((occupant) => occupant?.voted).length,
+      needed: humans.length,
+      voted: Boolean(this.seats[seat]?.voted),
+      turnMs: this.deadline === null || this.isBot(state.turn) ? null : Math.max(0, Math.round(this.deadline - now())),
+      turnTotalMs: this.turnTotal,
+      spectator: seat < 0,
     });
   }
 
   private broadcastState(): void {
-    const state = this.state;
-    if (!state) return;
-    const names = this.names();
-    const bots = this.seats.map((_, seat) => this.isBot(seat));
-    const humans = this.seats.filter((occupant) => occupant?.socket);
-    const votes = humans.filter((occupant) => occupant?.voted).length;
-    const turnMs = this.deadline === null || this.isBot(state.turn) ? null : Math.max(0, Math.round(this.deadline - now()));
+    if (!this.state) return;
     this.seats.forEach((occupant, seat) => {
-      if (!occupant?.socket) return;
-      this.send(occupant.socket, {
-        type: 'state',
-        view: viewFor(state, seat),
-        names,
-        bots,
-        votes,
-        needed: humans.length,
-        voted: occupant.voted,
-        turnMs,
-        turnTotalMs: this.turnTotal,
-      });
+      if (occupant?.socket) this.sendState(occupant.socket, seat);
     });
+    for (const spectator of this.spectators) this.sendState(spectator.socket, -1);
   }
 }

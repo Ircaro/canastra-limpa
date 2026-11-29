@@ -163,9 +163,9 @@ sockets.on('connection', (socket, request) => {
         reject(socket, 'server-full', 'O servidor está cheio. Tente de novo em instantes.');
         return;
       }
-      const created = new Room(createRoomCode(), message.seats, message.rules, (empty) => rooms.delete(empty.code));
+      const created = new Room(createRoomCode(), message.seats, message.rules, (empty) => rooms.delete(empty.code), message.password ?? '');
       rooms.set(created.code, created);
-      const joined = created.join(peer, message.name);
+      const joined = created.join(peer, message.name, undefined, message.password);
       if ('error' in joined) return;
       room = created;
       socket.send(JSON.stringify({ type: 'joined', room: created.code, seat: joined.seat, token: joined.token }));
@@ -183,8 +183,9 @@ sockets.on('connection', (socket, request) => {
         reject(socket, 'room-not-found', 'Essa sala não existe ou já foi fechada.');
         return;
       }
-      const joined = target.join(peer, message.name, message.token);
+      const joined = target.join(peer, message.name, message.token, message.password);
       if ('error' in joined) {
+        if (joined.code === 'wrong-password') joinFailures.set(key, [...failures, time]);
         reject(socket, joined.code, joined.error);
         return;
       }
