@@ -105,6 +105,7 @@ function homeScreen(): HTMLElement {
       resumeRow(),
       button('Regras', 'button ghost big', () => openRules(config.rules)),
     ),
+    el('p', 'app-version', `versão ${import.meta.env.VITE_APP_VERSION ?? ''}`),
   );
 }
 
