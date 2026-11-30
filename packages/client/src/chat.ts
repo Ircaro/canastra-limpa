@@ -108,7 +108,18 @@ export class ChatWidget {
 
   private toggle(force?: boolean): void {
     this.open = force ?? !this.open;
-    this.panel.hidden = !this.open;
+    if (this.open) {
+      this.panel.classList.remove('closing');
+      this.panel.hidden = false;
+    } else if (!this.panel.hidden) {
+      this.panel.classList.add('closing');
+      setTimeout(() => {
+        if (!this.open) {
+          this.panel.hidden = true;
+          this.panel.classList.remove('closing');
+        }
+      }, 180);
+    }
     document.body.classList.toggle('chat-open', this.open);
     if (this.open) {
       this.unread = 0;

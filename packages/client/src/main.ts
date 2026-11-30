@@ -1,6 +1,7 @@
 import '@fontsource-variable/fredoka';
 import '@fontsource/roboto-condensed/latin-500.css';
 import '@fontsource/roboto-condensed/latin-700.css';
+import '@fontsource/roboto-condensed/latin-900.css';
 import './style.css';
 import { DEFAULT_RULES, PASSWORD_MAX_LENGTH, TARGETS, botAction, isRoomCode, normalizeRoomCode, sanitizeName, sanitizePassword, sanitizeRules, type ClientMessage, type RuleSet } from '@canastra/shared';
 import { cardElement } from './cards';
@@ -46,18 +47,64 @@ function saveConfig(): void {
 
 let config = loadConfig();
 
+let screenKey = '';
+
+function screenKeyOf(screen: HTMLElement): string {
+  return `${screen.className}|${screen.querySelector('h2')?.textContent ?? ''}`;
+}
+
+function reducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function leaveGhost(previous: HTMLElement): HTMLElement | null {
+  if (reducedMotion()) return null;
+  for (const old of document.querySelectorAll('.screen-ghost')) old.remove();
+  const rect = previous.getBoundingClientRect();
+  const ghost = previous.cloneNode(true) as HTMLElement;
+  for (const element of [ghost, ...ghost.querySelectorAll<HTMLElement>('[id]')]) element.removeAttribute('id');
+  ghost.classList.add('screen-ghost');
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.inert = true;
+  Object.assign(ghost.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+  ghost.addEventListener('animationend', () => ghost.remove());
+  setTimeout(() => ghost.remove(), 700);
+  return ghost;
+}
+
+function closeAnimated(element: HTMLElement): void {
+  if (reducedMotion() || element.classList.contains('closing')) {
+    element.remove();
+    return;
+  }
+  element.classList.add('closing');
+  element.addEventListener('animationend', () => element.remove(), { once: true });
+  setTimeout(() => element.remove(), 400);
+}
+
 function show(screen: HTMLElement): void {
+  const previous = app.firstElementChild as HTMLElement | null;
+  const key = screenKeyOf(screen);
+  const ghost = previous && key !== screenKey ? leaveGhost(previous) : null;
+  screenKey = key;
   table?.dispose();
   table = null;
   if (!screen.classList.contains('table')) onlineMatch = null;
   app.replaceChildren(screen);
+  if (ghost) {
+    app.append(ghost);
+    screen.classList.add(screen.classList.contains('table') ? 'enter-fade' : 'enter');
+    screen.addEventListener('animationend', (event) => {
+      if (event.target === screen) screen.classList.remove('enter', 'enter-fade');
+    });
+  }
   app.style.visibility = 'visible';
   if (document.activeElement?.closest('.chat-panel')) return;
   screen.querySelector<HTMLElement>('.button.primary')?.focus({ preventScroll: true });
 }
 
 function openRules(rules: RuleSet): void {
-  const close = () => backdrop.remove();
+  const close = () => closeAnimated(backdrop);
   const backdrop = el(
     'div',
     'modal-backdrop',
@@ -361,7 +408,11 @@ function rulesSummary(rules: RuleSet): string {
     .join(' · ');
 }
 
+let lobbySeen: { room: string; names: string[] } | null = null;
+
 function lobbyScreen(info: RoomInfo): HTMLElement {
+  const before = lobbySeen?.room === info.room ? lobbySeen.names : null;
+  lobbySeen = { room: info.room, names: info.seats.map((seat) => (seat.human ? seat.name : '')) };
   const current = session as OnlineSession;
   const you = info.you;
   const me = info.seats[you];
@@ -384,7 +435,8 @@ function lobbyScreen(info: RoomInfo): HTMLElement {
     ];
     const label = seat.human ? el('span', 'seat-name', seat.name) : el('span', 'seat-free', 'Lugar livre, vira bot');
     const sit = !seat.human ? button('Sentar aqui', 'button ghost small', () => current.send({ type: 'seat', seat: index })) : null;
-    return el('li', `lobby-seat team-${index % 2}`, el('span', 'seat-team', teams[index]), label, ...tags, sit);
+    const arrived = before !== null && before[index] !== (seat.human ? seat.name : '');
+    return el('li', `lobby-seat team-${index % 2}${arrived ? ' seat-in' : ''}`, el('span', 'seat-team', teams[index]), label, ...tags, sit);
   });
   const name = el('input', 'text-input');
   name.id = 'lobby-name';
@@ -431,7 +483,7 @@ function lobbyScreen(info: RoomInfo): HTMLElement {
 
 function openRoomConfig(info: RoomInfo): void {
   config = { seats: info.seatsCount, rules: { ...info.rules } };
-  const close = () => backdrop.remove();
+  const close = () => closeAnimated(backdrop);
   const save = () => {
     session?.send({ type: 'config', seats: config.seats, rules: { ...config.rules } });
     close();
@@ -465,7 +517,7 @@ function rememberRoom(room: string | null): void {
 }
 
 function confirmLeave(text: string, onLeave: () => void): void {
-  const close = () => backdrop.remove();
+  const close = () => closeAnimated(backdrop);
   const backdrop = el(
     'div',
     'modal-backdrop',

@@ -3,6 +3,7 @@ import {
   eventPause,
   applyAction,
   botAction,
+  timeoutAction,
   createGame,
   fallbackAction,
   nextHand,
@@ -409,8 +410,9 @@ export class Room {
     this.seenActions = state.actions;
     const key = `${state.hand}:${state.turn}:${state.phase}`;
     if (key !== this.turnKey) {
+      const sameTurn = this.turnKey.startsWith(`${state.hand}:${state.turn}:`);
       this.turnKey = key;
-      this.autoSeat = null;
+      if (!sameTurn || this.autoSeat !== state.turn) this.autoSeat = null;
       this.deadline = state.phase === 'comprar' || state.phase === 'jogar' ? now() + TURN_MS : null;
       this.turnTotal = TURN_MS;
     } else if (state.mortoCount.join() !== this.mortoKey && state.phase === 'jogar') {
@@ -436,7 +438,10 @@ export class Room {
     const seat = state.turn;
     if (this.isBot(seat)) {
       const view = viewFor(state, seat);
-      const action = botAction(view, () => nextRandom(this.rng));
+      const occupant = this.seats[seat];
+      const timedOut = this.autoSeat === seat && occupant !== null && !this.offlineTooLong(occupant);
+      const random = () => nextRandom(this.rng);
+      const action = (timedOut ? timeoutAction(view, random) : null) ?? botAction(view, random);
       if (!action) return;
       const delay = Math.max(0, this.pauseUntil - now()) + BOT_PACE * (action.type === 'descartar' ? DELAYS.descartar : state.phase === 'comprar' ? DELAYS.comprar : DELAYS.jogar);
       this.botTimer = setTimeout(() => {

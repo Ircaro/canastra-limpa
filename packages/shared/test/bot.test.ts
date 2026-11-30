@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RULES, applyAction, botAction, createGame, nextHand, nextRandom, scoreTeam, viewFor, type GameState, type RuleSet } from '../src';
+import { DEFAULT_RULES, applyAction, botAction, createGame, nextHand, nextRandom, scoreTeam, timeoutAction, viewFor, type GameState, type RuleSet } from '../src';
 
 function seeded(seed: number): () => number {
   const holder = { rngState: seed };
@@ -173,5 +173,66 @@ describe('decisões do bot', () => {
     applyAction(state, 0, first as NonNullable<typeof first>);
     const second = botAction(viewFor(state, 0), seeded(2));
     expect(second).not.toEqual({ type: 'adicionar', meld: 1, cards: [seven.id] });
+  });
+});
+
+describe('jogada de tempo esgotado', () => {
+  let nextId = 30_000;
+  const card = (rank: number, suit: 'copas' | 'espadas' | 'paus' | 'ouros' = 'copas') => ({ id: nextId++, rank, suit });
+
+  function tableFor(phase: 'comprar' | 'jogar') {
+    const state = createGame(2, DEFAULT_RULES, 11);
+    state.phase = phase;
+    state.turn = 0;
+    state.melds = [];
+    return state;
+  }
+
+  it('na compra, puxa do monte mesmo com lixo bom', () => {
+    const state = tableFor('comprar');
+    const five = card(5);
+    state.lixo = [card(9, 'paus'), five];
+    state.lixoTop = five.id;
+    state.hands[0] = [card(3), card(4), card(13, 'paus'), card(11, 'ouros')];
+    expect(timeoutAction(viewFor(state, 0), seeded(1))).toEqual({ type: 'comprar' });
+  });
+
+  it('não baixa jogo pronto, só descarta', () => {
+    const state = tableFor('jogar');
+    state.hands[0] = [card(3), card(4), card(5), card(6), card(13, 'paus')];
+    expect(botAction(viewFor(state, 0), seeded(1))?.type).not.toBe('descartar');
+    for (let seed = 1; seed <= 20; seed++) expect(timeoutAction(viewFor(state, 0), seeded(seed))?.type).toBe('descartar');
+  });
+
+  it('não descarta coringa nem carta que encaixa no jogo do adversário', () => {
+    const state = tableFor('jogar');
+    state.aberto = [true, true];
+    state.melds = [{ id: 1, team: 1, cards: [card(4, 'ouros'), card(5, 'ouros'), card(6, 'ouros')], wild: null, limpavel: true }];
+    const wild = card(2, 'espadas');
+    const gift = card(7, 'ouros');
+    const safe = card(12, 'paus');
+    state.hands[0] = [wild, gift, safe, card(9), card(10)];
+    for (let seed = 1; seed <= 20; seed++) {
+      const action = timeoutAction(viewFor(state, 0), seeded(seed));
+      expect(action?.type).toBe('descartar');
+      expect([wild.id, gift.id]).not.toContain(action?.type === 'descartar' ? action.card : -1);
+    }
+  });
+
+  it('as ações são sempre válidas numa partida inteira só de tempo esgotado', () => {
+    const state = createGame(4, DEFAULT_RULES, 5);
+    const random = seeded(9);
+    let actions = 0;
+    while (state.phase !== 'fimDePartida' && state.phase !== 'fimDeMao' && actions < 5_000) {
+      const seat = state.turn;
+      const view = viewFor(state, seat);
+      const action = timeoutAction(view, random) ?? botAction(view, random);
+      expect(action).not.toBeNull();
+      const result = applyAction(state, seat, action as NonNullable<typeof action>);
+      expect(result.ok).toBe(true);
+      expect(action?.type === 'comprar' || action?.type === 'descartar').toBe(true);
+      actions++;
+    }
+    expect(state.phase === 'fimDeMao' || state.phase === 'fimDePartida').toBe(true);
   });
 });

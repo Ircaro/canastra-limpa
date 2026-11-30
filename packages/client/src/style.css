@@ -336,8 +336,8 @@ body {
 }
 
 .card .corner b {
-  font-weight: 700;
-  font-size: calc(var(--card-w) * 0.44);
+  font-weight: 900;
+  font-size: calc(var(--card-w) * 0.5);
   letter-spacing: -0.03em;
 }
 
@@ -711,7 +711,7 @@ body {
 
 .card .corner b.ten {
   letter-spacing: -0.09em;
-  margin-left: -0.06em;
+  margin-left: -0.1em;
 }
 
 .meld.celebrate {
@@ -3538,4 +3538,100 @@ html {
   letter-spacing: 0.04em;
   text-align: center;
   opacity: 0.75;
+}
+
+.screen-ghost {
+  position: fixed;
+  z-index: 15;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: screen-out 0.28s ease-in both;
+}
+
+.screen.enter {
+  animation: screen-in 0.38s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+.table.enter-fade {
+  animation: fade-in 0.4s ease-out both;
+}
+
+@keyframes screen-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.modal-backdrop {
+  animation: fade-in 0.2s ease-out both;
+}
+
+.modal-backdrop.closing {
+  animation: fade-out 0.2s ease-in both;
+}
+
+.modal-backdrop.closing .modal {
+  animation: modal-out 0.2s ease-in both;
+}
+
+@keyframes modal-out {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+.chat-panel:not([hidden]) {
+  animation: chat-in 0.24s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+.chat-panel.closing {
+  animation: chat-out 0.18s ease-in both;
+}
+
+@keyframes chat-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+}
+
+@keyframes chat-out {
+  to {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+}
+
+.lobby-seat.seat-in {
+  animation: seat-join 0.45s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+
+@keyframes seat-join {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+    background: rgba(242, 193, 78, 0.25);
+  }
 }

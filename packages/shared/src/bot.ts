@@ -285,6 +285,23 @@ function decide(view: PlayerView, random: () => number): Action | null {
   return addNatural(view) ?? newNaturalMeld(view) ?? useWild(view, random) ?? discardDecision(view, random);
 }
 
+export function timeoutAction(view: PlayerView, random: () => number): Action | null {
+  if (view.turn !== view.seat) return null;
+  activeRules = view.rules;
+  if (view.phase === 'comprar') return { type: 'comprar' };
+  if (view.phase !== 'jogar') return null;
+  const helpsRival = (card: Card) => rivalMelds(view).some((meld) => extended(meld, [card]) !== null);
+  const ranked = view.hand
+    .filter((card) => card.id !== view.lixoTop)
+    .map((card) => ({ card, score: (isWild(card) ? 2000 : 0) + (helpsRival(card) ? 1000 : 0) + keepScore(view, card) + random() * 4 }))
+    .sort((a, b) => a.score - b.score);
+  for (const { card } of ranked) {
+    const action: Action = { type: 'descartar', card: card.id };
+    if (legal(view, action)) return action;
+  }
+  return null;
+}
+
 export function botAction(view: PlayerView, random: () => number): Action | null {
   if (view.turn !== view.seat) return null;
   activeRules = view.rules;
