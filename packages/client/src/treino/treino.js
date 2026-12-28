@@ -79,7 +79,7 @@ function tag(g,a,b){const du=x=>x.k==='jogo'&&x.c.some(c=>R[c]===2);
   if(b.k==='jogo')return du(b)?'duque_preso':'segurou';
   if(g.m[1].some(m=>G.build(m,[a.c])))return'desc_adv';
   return g.h[0].some(x=>x!==a.c&&S[x]===S[a.c]&&Math.abs(R[x]-R[a.c])===1)?'desc_quebra':'desc'}
-const REGRAS=['Lixo aberto, só sequência, sem trinca.','Só se bate sem descartar. A batida final pede canastra limpa.','O primeiro morto de cada dupla é livre. O segundo pede canastra limpa.','Ao pegar o morto, antes de ver as cartas, dá para pegar o lixo ou comprar mais uma do monte. Depois de ver, não pode mais.','Com 1 carta na mão, não se pega lixo de 1 carta, nem para bater nem para trocar.','Quem pega um lixo de 1 carta não pode descartar essa mesma carta.','Duque do mesmo naipe pode voltar ao lugar e limpar o jogo, se ele não tiver chegado ao 9.','Limpa 200, suja 100, Ás a Rei ou 2 a Ás 500, Ás a Ás 1000. Com duque de curinga, sempre 100.','Vulnerável: a dupla com 1000 pontos ou mais precisa somar 75 pontos em cartas na primeira baixada da mão. Se descartar sem chegar lá, os jogos voltam e o mínimo sobe 15.','Batida 100. Dupla sem morto perde 100. A partida vai até 2000.'];
+const REGRAS=['Lixo aberto, só sequência, sem trinca.','Só se bate sem descartar. A batida final pede canastra limpa.','O primeiro morto de cada dupla é livre. O segundo pede canastra limpa.','Ao pegar o morto, antes de ver as cartas, dá para pegar o lixo ou comprar mais uma do monte. Depois de ver, não pode mais.','Com 1 carta na mão, não se pega lixo de 1 carta, nem para bater nem para trocar.','Quem pega um lixo de 1 carta não pode devolver essa carta. Se tiver outra igual, pode descartar a outra.','Duque do mesmo naipe pode voltar ao lugar e limpar o jogo, se ele não tiver chegado ao 9.','Limpa 200, suja 100, Ás a Rei ou 2 a Ás 500, Ás a Ás 1000. Com duque de curinga, sempre 100.','Vulnerável: a dupla com 1000 pontos ou mais precisa somar 75 pontos em cartas na primeira baixada da mão. Se descartar sem chegar lá, os jogos voltam e o mínimo sobe 15.','Batida 100. Dupla sem morto perde 100. A partida vai até 2000.'];
 
 // ---- estado do motor no formato que a mesa entende ----
 const carta=c=>({id:c,rank:R[c],suit:NS[S[c]]});
@@ -88,7 +88,7 @@ function ordem(m){const a=G.meldCards(m);if(m.w>=0&&m.wp===m.lo&&m.hi<14&&a.leng
 const REGRA={lixo:'aberto',coringas:'dois',duque:'ate8',mortos:'dois',meta:META,vulneravel:true};
 function view(){
   const g=X.g,fimP=g.over&&Math.max(...X.pl)>=META&&X.pl[0]!==X.pl[1];
-  const top=g.turn===0&&g.ph&&g.vt>=0?g.h[0].filter(c=>c%52===g.vt).pop()??null:null;
+  const top=g.turn===0&&g.ph&&g.vt>=0&&g.h[0].includes(g.vt)?g.vt:null;
   return{seat:0,seats:4,rules:REGRA,hand:g.h[0].map(carta),handCounts:g.h.map(h=>h.length),known:[[],[],[],[]],revealed:g.over?g.h.map(h=>h.map(carta)):null,
     melds:[0,1].flatMap(t=>g.m[t].map((m,i)=>({id:idJogo(t,i),team:t,cards:ordem(m).map(carta),wild:m.w<0?null:m.w,limpavel:m.w<0?m.hi<9:m.fix}))),
     lixo:g.lixo.map(carta),lixoTop:top,monteCount:g.cava.length,mortosLeft:g.mortos.length,mortoTaken:g.took.map(x=>x>0),mortoCount:g.took.slice(),minimo:g.min.slice(),aberto:g.ab.slice(),

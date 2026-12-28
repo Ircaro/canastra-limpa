@@ -42,6 +42,16 @@ describe('regras do treino', () => {
     expect(G.canLixo(g)).toBe(true);
   });
 
+  it('não devolve a carta que pegou do lixo, mas pode descartar a igual', () => {
+    const g = G.deal(G.rng(1), 0);
+    const [mine, picked] = cards('A♥ A♥');
+    g.h[0] = [mine, ...cards('9♠ 4♦')];
+    g.lixo = [picked];
+    G.act(g, { k: 'lixo' });
+    expect(G.canDisc(g, picked)).toBe(false);
+    expect(G.canDisc(g, mine)).toBe(true);
+  });
+
   it('vulnerável que não abre devolve os jogos e sobe o mínimo', () => {
     const g = G.deal(G.rng(1), 0, [1000, 0]);
     g.h[0] = cards('3♦ 4♦ 5♦ 9♠ 10♠ K♣');

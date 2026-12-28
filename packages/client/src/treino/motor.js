@@ -66,13 +66,13 @@ function canBat(g,t,ms){return g.mortos.length&&!g.took[t]?true:hasClean(ms)}
 const somaP=ms=>{let v=0;for(const m of ms)v+=m.pts;return v};
 function precisa(g,t){return !!g.vul&&g.vul[t]&&!g.ab[t]&&somaP(g.m[t])<g.min[t]}
 function canLixo(g){return g.lixo.length>1||(g.lixo.length===1&&g.h[g.turn].length>1)}
-// quem pega lixo de 1 carta não pode devolver a mesma (g.vt)
-function canDisc(g,c){return g.h[g.turn].length>1&&c%52!==g.vt}
+// quem pega lixo de 1 carta não pode devolver a própria carta (g.vt); a igual, do outro baralho, pode
+function canDisc(g,c){return g.h[g.turn].length>1&&c!==g.vt}
 function setMeld(ms,i,m){const a=ms.slice();if(i<0)a.push(m);else a[i]=m;return a}
 // devolve o jogo resultante ou null; err() explica
 function tryPlay(g,i,cards){
   const t=g.turn&1,ms=g.m[t],m=build(i<0?null:ms[i],cards);if(!m)return null;
-  const L=g.h[g.turn].length-cards.length;if(L>=2)return g.vt>=0&&!g.h[g.turn].some(c=>c%52!==g.vt&&!cards.includes(c))?null:m;
+  const L=g.h[g.turn].length-cards.length;if(L>=2)return g.vt>=0&&!g.h[g.turn].some(c=>c!==g.vt&&!cards.includes(c))?null:m;
   const a=setMeld(ms,i,m);if(precisa(g,t)&&somaP(a)<g.min[t])return null;if(!canBat(g,t,a))return null;
   if(L===0)return m;
   const last=g.h[g.turn].find(c=>!cards.includes(c));
@@ -84,7 +84,7 @@ function act(g,a){
   const p=g.turn,t=p&1;
   if(a.k==='ver')g.ph=1; // olhou as cartas do morto: não pode mais comprar
   else if(a.k==='cava'){if(g.ev&&g.ph!==2&&g.lixo.length&&canLixo(g))g.ev.push([p,1,g.lixo.slice()]);g.vt=-1;g.h[p].push(g.cava.pop());g.ph=1;if(!g.cava.length&&g.mortos.length)g.cava=g.mortos.shift()}
-  else if(a.k==='lixo'){if(g.ev&&g.ph!==2)g.ev.push([p,0,g.lixo.slice()]);g.vt=g.lixo.length===1?g.lixo[0]%52:-1;for(const c of g.lixo){g.h[p].push(c);g.known[p].push(c)}g.lixo=[];g.ph=1}
+  else if(a.k==='lixo'){if(g.ev&&g.ph!==2)g.ev.push([p,0,g.lixo.slice()]);g.vt=g.lixo.length===1?g.lixo[0]:-1;for(const c of g.lixo){g.h[p].push(c);g.known[p].push(c)}g.lixo=[];g.ph=1}
   else if(a.k==='jogo'){
     const m=a.m||build(a.i<0?null:g.m[t][a.i],a.c);
     g.m[t]=setMeld(g.m[t],a.i,m);g.h[p]=without(g.h[p],a.c);g.known[p]=without(g.known[p],a.c);
@@ -183,13 +183,13 @@ function goOut(g,P){
 function seenCount(g,p){const n=new Uint8Array(52);for(const c of g.lixo)n[c%52]++;for(const c of g.h[p])n[c%52]++;for(const T of g.m)for(const m of T)for(const c of meldCards(m))n[c%52]++;return n}
 function rankDisc(g,P){
   const p=g.turn,h=g.h[p],e=stage(g),opp=g.m[1-(p&1)],no=!hasClean(opp),sn=seenCount(g,p),nx=g.h[(p+1)&3].length,trava=nx===1&&!g.lixo.length,done=new Set(),out=[];
-  for(const c of h){if(done.has(c%52))continue;done.add(c%52);
+  for(const c of h){if(done.has(c%52)||(c===g.vt&&h.length>1))continue;done.add(c%52);
     let v=handV(h.filter(x=>x!==c),P,e),fit=0;
     for(const m of opp){const x=build(m,[c]);if(x)fit=Math.max(fit,meldV(x,P,e,no)-meldV(m,P,e,no)+4)}
     v-=(fit*P.oppfit+(fit>0?P.pile*g.lixo.length+(nx<4?P.risco*(4-nx):0):0))*(trava?.3:1);
     if(R[c]!==2){let u=0;const q=c%52-R[c]+1;for(const d of[-2,-1,1,2]){let r=R[c]+d;if(r===14)r=1;if(r>=1&&r<14&&r!==2)u+=(2-sn[q+r-1])*(Math.abs(d)===1?1:.5)}v-=u*P.unk}
     out.push({k:'desc',c,v,fit})}
-  const o2=out.filter(a=>a.c%52!==g.vt);return(o2.length?o2:out).sort((a,b)=>b.v-a.v)}
+  return out.sort((a,b)=>b.v-a.v)}
 function planV(g,P){ // valor da mão depois de baixar o melhor possível
   const x={h:g.h.slice(),mortos:g.mortos,cava:g.cava,lixo:[],m:g.m.slice(),took:g.took,turn:g.turn,vul:g.vul,ab:g.ab,min:g.min},p=g.turn,t=p&1,e=stage(g);x.vt=-1;let extra=0;
   for(let i=0;i<14;i++){const a=bestPlay(x,P);if(!a)break;x.m[t]=setMeld(x.m[t],a.i,a.m);x.h[p]=without(x.h[p],a.c);if(!x.h[p].length){extra=g.mortos.length?100+P.morto:200;break}}
