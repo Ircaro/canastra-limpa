@@ -73,14 +73,14 @@ Vale para o jogo que usa o 2 do mesmo naipe como coringa e, depois, é completad
 
 - Quando um jogador fica sem cartas pela primeira vez na dupla, ele pega um morto.
 - **Mortos por dupla (configurável):**
-  - **Os dois (padrão):** se, depois de pegar o primeiro morto, a dupla tiver canastra limpa e ficar sem cartas de novo, pega o segundo morto, se ele ainda estiver na mesa. Na vez seguinte em que ficar sem cartas, bate. A outra dupla pode acabar sem morto nenhum: ela perde os 100 pontos e não consegue bater.
+  - **Os dois (padrão):** se, depois de pegar o primeiro morto, a dupla tiver canastra limpa e ficar sem cartas de novo, pega o segundo morto, se ele ainda estiver na mesa. Na vez seguinte em que ficar sem cartas, bate. A outra dupla pode acabar sem morto nenhum: ela perde os 100 pontos, mas ainda pode bater se tiver canastra limpa.
   - **Só um:** cada dupla pega só um morto; depois dele, a próxima vez sem cartas é a batida.
 - **Sem cartas ao baixar ou acrescentar:** pega o morto e **continua jogando** na mesma vez (depois precisa descartar).
 - **Sem cartas ao descartar:** pega o morto e a vez passa normalmente.
 
 ## Bater
 
-- Para bater, a dupla precisa ter pego o morto e ter pelo menos uma **canastra limpa**. Na opção "Os dois", também não pode haver morto na mesa para ela pegar.
+- Para bater, a dupla precisa ter pelo menos uma **canastra limpa** e não ter mais morto para pegar.
 - Bate quem fica sem cartas nessas condições, seja descartando a última carta, seja baixando todas.
 - **A mão termina na batida**, e a dupla que bateu ganha +100.
 - Não é permitido ficar sem cartas quando não se pode pegar o morto nem bater. Também não é permitido baixar deixando uma carta só na mão se, depois, não for possível descartá-la.
@@ -89,7 +89,7 @@ Vale para o jogo que usa o 2 do mesmo naipe como coringa e, depois, é completad
 
 - Assim que alguém compra a última carta do monte, um morto que ainda está na mesa vira o novo monte na hora. Quem comprou já não pode mais pegar esse morto, nem se ficar sem cartas nessa mesma vez. Se esse monte acabar de novo e ainda houver outro morto, ele também vira monte.
 - Morto que virou monte não pode mais ser pego.
-- **Só pode bater quem pegou o morto.** Se a dupla não pegou e não sobrou morto na mesa, ela não bate mais nesta mão: guarda pelo menos 1 carta até o monte acabar.
+- **Sem morto na mesa, a dupla que não pegou também pode bater**, desde que tenha canastra limpa. Ela recebe os 100 da batida, mas continua perdendo 100 por não ter pegado o morto.
 - Se não sobrar morto nenhum, a mão termina sem batida.
 
 ## Pontuação da mão (por dupla)

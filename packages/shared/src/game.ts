@@ -209,7 +209,7 @@ export function emptyHandOutcome(
   team: number,
   rules: Pick<RuleSet, 'mortos'>,
 ): EmptyHandOutcome {
-  if (!mortoTaken[team]) return mortosLeft > 0 ? 'morto' : null;
+  if (!mortoTaken[team] && mortosLeft > 0) return 'morto';
   if (!hasCleanCanastra(melds, team)) return null;
   return rules.mortos === 'dois' && mortosLeft > 0 ? 'morto' : 'bater';
 }
@@ -267,9 +267,6 @@ function planMeld(state: GameState, seat: number, cards: Card[], target: number 
 }
 
 function emptyHandProblem(state: GameState, team: number): string {
-  if (!state.mortoTaken[team] && state.mortos.length === 0) {
-    return 'Só pode bater quem pegou o morto. Sua dupla não pegou e não sobrou morto na mesa, então guarde pelo menos 1 carta até o monte acabar.';
-  }
   if (!hasCleanCanastra(state.melds, team)) return 'Para bater, a dupla precisa de uma canastra limpa. Sem ela, guarde pelo menos 1 carta.';
   return 'Você não pode ficar sem cartas agora.';
 }

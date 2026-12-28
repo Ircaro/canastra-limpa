@@ -61,14 +61,14 @@ function deal(rnd,start,pl){
 }
 function clone(g){return{h:g.h.map(x=>x.slice()),mortos:g.mortos.map(x=>x.slice()),cava:g.cava.slice(),lixo:g.lixo.slice(),m:g.m.map(x=>x.slice()),took:g.took.slice(),turn:g.turn,ph:g.ph,over:g.over,bat:g.bat,known:g.known.map(x=>x.slice()),nt:g.nt,vt:g.vt,livre:g.livre,ev:g.ev?g.ev.slice():null,vul:g.vul,ab:g.ab&&g.ab.slice(),min:g.min&&g.min.slice()}}
 const hasClean=ms=>ms.some(m=>m.clean&&m.len>=7);
-function canBat(g,t,ms){if(g.livre&&!g.took[t]&&!g.mortos.length)return false;return g.mortos.length&&!g.took[t]?true:hasClean(ms)}
+function canBat(g,t,ms){return g.mortos.length&&!g.took[t]?true:hasClean(ms)}
 // com 1 carta na mão não se pega lixo de 1 carta (nem para bater, nem para trocar)
 // vulnerável (1000+): a primeira baixada da dupla na mão precisa somar g.min pontos em cartas na mesma vez
 const somaP=ms=>{let v=0;for(const m of ms)v+=m.pts;return v};
 function precisa(g,t){return !!g.vul&&g.vul[t]&&!g.ab[t]&&somaP(g.m[t])<g.min[t]}
 function canLixo(g){return g.lixo.length>1||(g.lixo.length===1&&g.h[g.turn].length>1)}
 // quem pega lixo de 1 carta não pode devolver a própria carta (g.vt); a igual, do outro baralho, pode
-// g.livre = regras das salas online: morto não vem virado, dá para bater descartando e só bate quem pegou o morto
+// g.livre = regras das salas online: morto não vem virado e dá para bater descartando
 function canDisc(g,c){return c!==g.vt&&(g.h[g.turn].length>1||(!!g.livre&&canBat(g,g.turn&1,g.m[g.turn&1])))}
 function setMeld(ms,i,m){const a=ms.slice();if(i<0)a.push(m);else a[i]=m;return a}
 // devolve o jogo resultante ou null; err() explica

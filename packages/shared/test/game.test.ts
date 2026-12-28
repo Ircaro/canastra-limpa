@@ -252,7 +252,7 @@ describe('morto e batida', () => {
     expect(state.turn).toBe(1);
   });
 
-  it('com a opção dos dois mortos, a outra dupla fica sem morto e sem poder bater', () => {
+  it('com a opção dos dois mortos, a outra dupla fica sem morto e, sem canastra limpa, não bate', () => {
     const state = table({ mortos: 'dois' });
     state.mortoTaken[0] = true;
     state.mortos = [];
@@ -260,6 +260,26 @@ describe('morto e batida', () => {
     state.turn = 1;
     state.phase = 'jogar';
     expect(applyAction(state, 1, { type: 'descartar', card: state.hands[1][0].id }).ok).toBe(false);
+  });
+
+  it.each(['um', 'dois'] as const)('sem morto na mesa, quem não pegou bate com canastra limpa (%s)', (mortos) => {
+    for (const jeito of ['adicionar', 'descartar'] as const) {
+      const state = table({ mortos });
+      state.mortoTaken = [false, true];
+      state.mortos = [];
+      state.melds = [
+        { id: 1, team: 0, cards: run(3, 9, 'ouros'), wild: null, limpavel: true },
+        { id: 2, team: 0, cards: run(11, 13, 'espadas'), wild: null, limpavel: true },
+      ];
+      const cards = jeito === 'adicionar' ? run(8, 10, 'espadas') : [card(5, 'paus')];
+      state.hands[0] = cards;
+      state.phase = 'jogar';
+      const result = applyAction(state, 0, jeito === 'adicionar' ? { type: 'adicionar', meld: 2, cards: cards.map((item) => item.id) } : { type: 'descartar', card: cards[0].id });
+      expect(result.ok).toBe(true);
+      expect(state.history[0].batida).toBe(0);
+      expect(state.history[0].teams[0].batida).toBe(100);
+      expect(state.history[0].teams[0].morto).toBe(-100);
+    }
   });
 
   it('bate com canastra limpa e morto pego, encerrando a mão com +100', () => {

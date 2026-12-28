@@ -75,11 +75,11 @@ function sections(rules: RuleSet): Section[] {
       title: 'Bater',
       items: [
         rules.mortos === 'dois'
-          ? 'Para bater, a dupla precisa ter pego o morto, ter pelo menos uma canastra limpa e não haver mais morto na mesa para pegar.'
-          : 'Para bater, a dupla precisa ter pego o morto e ter pelo menos uma canastra limpa.',
+          ? 'Para bater, a dupla precisa ter pelo menos uma canastra limpa e não haver mais morto na mesa para pegar.'
+          : 'Para bater, a dupla precisa ter pelo menos uma canastra limpa e não ter mais morto para pegar.',
         'Bate quem fica sem cartas nessas condições, descartando a última carta ou baixando todas. A batida vale +100 e encerra a mão.',
         'Não dá para ficar sem cartas antes disso, nem baixar deixando uma carta só se não puder descartá-la depois.',
-        'Só pode bater quem pegou o morto. Se a dupla não pegou e os mortos viraram monte, ela não bate mais nesta mão: guarda pelo menos 1 carta até o monte acabar.',
+        'Se não sobrou morto na mesa, a dupla que não pegou também pode bater, desde que tenha canastra limpa. Ela continua perdendo 100 por não ter pegado o morto.',
       ],
     },
     {

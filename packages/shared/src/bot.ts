@@ -191,7 +191,7 @@ function useWild(view: PlayerView, random: () => number): Action | null {
   if (!wild) return null;
   const clean = ownMelds(view).filter((meld) => meld.wild === null).sort((a, b) => b.cards.length - a.cards.length);
   const cleanCanastra = clean.some((meld) => meld.cards.length >= CANASTRA_SIZE);
-  const readyToGoOut = view.mortoTaken[teamOf(view.seat)] && cleanCanastra;
+  const readyToGoOut = (view.mortoTaken[teamOf(view.seat)] || view.mortosLeft === 0) && cleanCanastra;
   const urgent = readyToGoOut || (view.hand.length <= 4 && canEmpty(view));
   for (const meld of clean) {
     if (meld.cards.length >= CANASTRA_SIZE) continue;
