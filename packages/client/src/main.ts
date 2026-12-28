@@ -13,7 +13,7 @@ import { pingBadge } from './ping';
 import { startPresence } from './presence';
 import { rulesContent } from './rules-text';
 import { createTable, type TableUi } from './table';
-import { abreTreino } from './treino/treino.js';
+import { abreTreino, partidaSalva, textoRegras } from './treino/treino.js';
 
 interface Config {
   seats: number;
@@ -104,12 +104,12 @@ function show(screen: HTMLElement): void {
   screen.querySelector<HTMLElement>('.button.primary')?.focus({ preventScroll: true });
 }
 
-function openRules(rules: RuleSet): void {
+function openRules(rules: RuleSet, content: HTMLElement = rulesContent(rules)): void {
   const close = () => closeAnimated(backdrop);
   const backdrop = el(
     'div',
     'modal-backdrop',
-    el('div', 'modal rules-modal', el('div', 'modal-head', el('h2', '', 'Regras'), button('Fechar', 'button ghost small', close)), rulesContent(rules)),
+    el('div', 'modal rules-modal', el('div', 'modal-head', el('h2', '', 'Regras'), button('Fechar', 'button ghost small', close)), content),
   );
   backdrop.addEventListener('click', (event) => {
     if (event.target === backdrop) close();
@@ -148,7 +148,6 @@ function homeScreen(): HTMLElement {
       'div',
       'menu',
       button('Jogar contra bots', 'button primary big', () => show(setupScreen())),
-      button('Treino com dicas', 'button secondary big', () => startTraining()),
       button('Modo teste', 'button secondary big', () => startMatch(true)),
       button('Jogar online', 'button secondary big', () => show(onlineScreen())),
       resumeRow(),
@@ -249,21 +248,36 @@ function ruleOptions(online: boolean): HTMLElement {
   );
 }
 
+/** Os bots novos jogam em duplas, com lixo aberto, só os 2 de coringa, duque até o 8 e dois mortos. Meta e vulnerável são livres. */
+function hasNewBots({ seats, rules }: Config): boolean {
+  return seats === 4 && rules.lixo === 'aberto' && rules.coringas === 'dois' && rules.duque === 'ate8' && rules.mortos === 'dois';
+}
+
 function setupScreen(): HTMLElement {
+  const note = el('p', 'muted');
+  const updateNote = () => {
+    note.textContent = hasNewBots(config)
+      ? 'Com estas regras, você joga com dica, histórico e estratégias.'
+      : 'Com estas regras, jogam os bots antigos, sem dica. Para ter os novos: duplas, lixo aberto, só os 2, até o 8 e os dois mortos.';
+  };
+  updateNote();
   const panel = el(
     'div',
     'panel setup',
     el('h2', '', 'Nova partida'),
     el('p', 'muted', 'Escolha o formato e as regras. Os lugares vazios são ocupados por bots.'),
     ruleOptions(false),
+    note,
     el(
       'div',
       'actions',
-      button('Começar', 'button primary big', () => startMatch()),
-      button('Ver regras', 'button ghost', () => openRules(config.rules)),
+      button('Começar', 'button primary big', () => (hasNewBots(config) ? startTraining(false) : startMatch())),
+      partidaSalva() ? button('Continuar partida', 'button secondary', () => startTraining(true)) : null,
+      button('Ver regras', 'button ghost', () => (hasNewBots(config) ? openRules(config.rules, textoRegras(config.rules)) : openRules(config.rules))),
       button('Voltar', 'button secondary', () => show(homeScreen())),
     ),
   );
+  panel.addEventListener('click', updateNote);
   return el('main', 'screen', panel);
 }
 
@@ -683,12 +697,14 @@ function startMatch(practice = false): void {
   ui.mounted();
 }
 
-function startTraining(): void {
+function startTraining(resume: boolean): void {
   closeChat();
   session?.close();
   session = null;
   current = null;
   abreTreino({
+    regras: config.rules,
+    continua: resume,
     aoMostrar: (ui) => {
       show(ui.root);
       table = ui;

@@ -93,9 +93,10 @@ Se uma publicação falhar, rode uma execução nova em **Actions → GitHub Pag
 | `BOT_PACE` | `1` | Multiplicador do ritmo dos bots (menor é mais rápido). |
 | `DIST_DIR` | `packages/client/dist` | Pasta da página que o servidor entrega. |
 
-## Treino com dicas
+## Bots com dica
 
-Modo de um jogador contra bots, em `packages/client/src/treino`. Mostra dica com o motivo, a última jogada, desfazer, "Meu jogo" (erros que mais se repetem) e as estratégias medidas em simulações. O histórico fica só no navegador.
+**Jogar contra bots** usa os bots de `packages/client/src/treino` quando as regras são: duplas, lixo aberto, só os 2 de coringa, duque até o 8 e os dois mortos. A meta e o vulnerável são livres. Mostra dica com o motivo, a última jogada, desfazer, "Meu jogo" (erros que mais se repetem) e as estratégias medidas em simulações. O histórico fica só no navegador, e dá para sair e continuar a partida depois.
 
-- Usa motor próprio (`motor.js`) com regras fixas: duplas, lixo aberto, batida presa, vulnerável, morto virado e meta de 2000.
-- Partida online e partida comum contra bots não usam nada disso. A mesa (`table.ts`) só mostra esses elementos quando o treino passa os ganchos `dockTop`, `endExtra`, `tipIds` e `handHidden`.
+- Tem motor próprio (`motor.js`), com batida presa e morto virado.
+- Com outras regras, jogam os bots de `@canastra/shared`, sem dica.
+- A partida online não usa nada disso. A mesa (`table.ts`) só mostra esses elementos quando recebe os ganchos `dockTop`, `endExtra`, `tipIds` e `handHidden`.
