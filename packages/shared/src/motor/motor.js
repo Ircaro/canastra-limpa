@@ -32,6 +32,7 @@ function build(m,cards){
   const n0=m?m.n.slice():Array(15).fill(-1);let k0=m?m.mask:0;
   for(const c of nat){const p=R[c];if(k0&bit(p))return null;k0|=bit(p);n0[p]=c}
   let fw=-1;if(m&&m.w>=0){if(m.fix)tw.push(m.w);else fw=m.w}
+  if(k0&4&&n0[2]>=0){tw.push(n0[2]);n0[2]=-1;k0&=~4} // duque natural também pode sair do lugar e virar curinga
   if(tw.length>2)return null;
   let best=null,bs=-1;
   for(let t=-1;t<tw.length;t++){ // t = índice do duque que fica natural
@@ -256,7 +257,8 @@ function think(g,P,o){
   g.pesos=null;const me=g.turn,c=o.cands||candidates(g,P,o.max||4),sum=c.map(()=>0),rnd=o.rnd||Math.random,t0=Date.now();let n=0;
   const pol=policy(g,P),same=(x,y)=>x.k===y.k&&(x.k==='desc'?x.c%52===y.c%52:x.k==='jogo'?x.i===y.i&&x.c.length===y.c.length&&x.c.every(q=>y.c.includes(q)):true);
   if(!c.some(x=>same(x,pol))&&!(pol.k==='desc'&&P.desce!==0&&c.length&&!c.some(x=>x.k==='desc')&&g.ph===1)){c.push(pol);sum.push(0)}
-  if(c.length>1)while(n<o.worlds&&(!o.ms||n<6||Date.now()-t0<o.ms)){const w=sampleWorld(g,me,rnd);c.forEach((a,i)=>{const x=clone(w);act(x,a);sum[i]+=rollout(x,P,o.turns||10,me&1)});n++}
+  if(c.length>1)while(n<o.worlds&&(!o.ms||n<6||Date.now()-t0<o.ms*(n<20?3:1))){ // aparelho lento: pensa um pouco mais, até ter 20 simulações
+    const w=sampleWorld(g,me,rnd);c.forEach((a,i)=>{const x=clone(w);act(x,a);sum[i]+=rollout(x,P,o.turns||10,me&1)});n++}
   const pi=c.findIndex(x=>same(x,pol)),k=o.prior??8;
   return{n,list:c.map((a,i)=>({a,mean:n?sum[i]/n:0,pol:i===pi,adj:(n?sum[i]/n:0)+(i===pi?k:0)})).sort((a,b)=>b.adj-a.adj)}}
 return{finish,setLam:v=>{LAM=v},cegas,precisa,somaP,pistas,PISTAS,S,R,PT,canLixo,canDisc,build,meldCards,deal,clone,act,score,tryPlay,canBat,hasClean,plays,policy,rankDisc,bestPlay,drawPick,think,sampleWorld,rng,shuffle,P0,NAMES,stage,without,candidates};

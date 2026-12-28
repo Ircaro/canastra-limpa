@@ -79,7 +79,7 @@ function paraAcao(a, ids, team) {
  * Escolhe a jogada do bot. Simula por até `ms`; se a máquina for lenta e der poucas simulações,
  * o resultado seria sorte, então fica com a estratégia aprendida no treino.
  */
-export function jogadaForte(view, { ms = 450, worlds = 600, minimo = 24, random = Math.random } = {}) {
+export function jogadaForte(view, { ms = 450, worlds = 600, minimo = 20, random = Math.random } = {}) {
   if (!temBotForte(view.seats, view.rules) || (view.phase !== 'comprar' && view.phase !== 'jogar')) return null;
   const { g, ids } = estadoDoMotor(view, random);
   if (g.m.some((melds) => melds.some((meld) => !meld))) return null;
