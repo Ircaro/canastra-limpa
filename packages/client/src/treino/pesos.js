@@ -1,0 +1,32 @@
+// Pesos da estratégia, aprendidos em partidas do computador contra ele mesmo.
+// enc e novo são o incentivo para baixar jogo limpo que já está pronto.
+export const PESOS = {
+  "c3": 19.588,
+  "c4": 48.181,
+  "c5": 100.164,
+  "c6": 163.514,
+  "d3": 0.749,
+  "d4": 16.709,
+  "d5": 31.657,
+  "d6": 53.085,
+  "first": 8.53,
+  "fix": 0.932,
+  "adj": 14.146,
+  "gap": 2.992,
+  "two": 55.217,
+  "lam": 0.192,
+  "size": 0.573,
+  "ext": 13.54,
+  "morto": 64.172,
+  "fim": 15.967,
+  "oppfit": 0.116,
+  "pile": 0.035,
+  "unk": 3.204,
+  "take": 1.326,
+  "takeN": 8.873,
+  "near": 0.927,
+  "um": 10.422,
+  "risco": 0.447,
+  "enc": 40,
+  "novo": 30
+};

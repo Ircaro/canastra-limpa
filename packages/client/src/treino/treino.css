@@ -1,0 +1,14 @@
+.treino-faixa{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 4px}
+.treino-faixa p{flex:1;min-width:0;margin:0;font-size:.92rem;line-height:1.25;color:var(--text);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.treino-faixa .button{flex:none;min-height:40px}
+.hand .card.dica{box-shadow:0 0 0 3px #4aa3ff,0 0 14px rgba(74,163,255,.7)}
+.treino-dica{position:fixed;left:50%;translate:-50% 0;z-index:28;width:min(94vw,520px);max-height:60dvh;overflow:auto;padding:14px 16px;border-radius:18px;border:1px solid var(--gold);background:linear-gradient(180deg,var(--panel-2),var(--panel));box-shadow:0 18px 48px rgba(0,0,0,.55)}
+.treino-dica[hidden]{display:none}
+.treino-dica>b{font-size:1.15rem;color:var(--gold)}.treino-dica p{margin:4px 0 8px;line-height:1.4}
+.treino-dica ul{list-style:none;margin:0 0 10px;padding:0;font-size:.9rem;color:var(--muted)}.treino-dica li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--border)}
+.treino-dica .actions .button{flex:1}
+.treino-fundo{z-index:60}.treino-abas{flex:1;flex-direction:row}.treino-abas .segment{padding:9px 6px;font-size:.92rem}
+.rules p{margin:0;line-height:1.45}.rules .treino-num{margin-top:4px;color:var(--gold);font-size:.9rem}.modal .rules .actions,.modal .rules+.actions{margin-top:16px}
+.treino-barra{display:grid;grid-template-columns:1fr auto;margin:8px 0}.treino-barra i{grid-column:1/3;height:10px;margin-top:4px;border-radius:9px;background:rgba(0,0,0,.35);overflow:hidden}.treino-barra u{display:block;height:100%;background:var(--gold)}
+.treino-cego{display:grid;gap:6px}.treino-opcoes{display:flex;flex-wrap:wrap;gap:6px}.treino-opcoes .button{flex:1 1 auto}
+.treino-est{border-top:1px solid var(--border)}.treino-est summary{cursor:pointer;padding:11px 0;font-weight:600;line-height:1.3;list-style:none;display:flex;justify-content:space-between;gap:12px}.treino-est summary::-webkit-details-marker{display:none}.treino-est summary::after{content:'+';color:var(--gold);font-size:1.2rem;line-height:1}.treino-est[open] summary::after{content:'\2212'}.treino-est p{padding-bottom:8px}.treino-est .treino-num{margin-top:0;padding-bottom:12px}.treino-est summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}

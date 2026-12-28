@@ -13,6 +13,7 @@ import { pingBadge } from './ping';
 import { startPresence } from './presence';
 import { rulesContent } from './rules-text';
 import { createTable, type TableUi } from './table';
+import { abreTreino } from './treino/treino.js';
 
 interface Config {
   seats: number;
@@ -147,6 +148,7 @@ function homeScreen(): HTMLElement {
       'div',
       'menu',
       button('Jogar contra bots', 'button primary big', () => show(setupScreen())),
+      button('Treino com dicas', 'button secondary big', () => startTraining()),
       button('Modo teste', 'button secondary big', () => startMatch(true)),
       button('Jogar online', 'button secondary big', () => show(onlineScreen())),
       resumeRow(),
@@ -679,6 +681,20 @@ function startMatch(practice = false): void {
   show(ui.root);
   table = ui;
   ui.mounted();
+}
+
+function startTraining(): void {
+  closeChat();
+  session?.close();
+  session = null;
+  current = null;
+  abreTreino({
+    aoMostrar: (ui) => {
+      show(ui.root);
+      table = ui;
+    },
+    aoSair: () => show(homeScreen()),
+  });
 }
 
 if (import.meta.env.DEV) {

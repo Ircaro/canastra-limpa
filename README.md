@@ -92,3 +92,10 @@ Se uma publicação falhar, rode uma execução nova em **Actions → GitHub Pag
 | `MORTO_TURN_MS` | `60000` | Tempo da vez depois de pegar o morto. |
 | `BOT_PACE` | `1` | Multiplicador do ritmo dos bots (menor é mais rápido). |
 | `DIST_DIR` | `packages/client/dist` | Pasta da página que o servidor entrega. |
+
+## Treino com dicas
+
+Modo de um jogador contra bots, em `packages/client/src/treino`. Mostra dica com o motivo, a última jogada, desfazer, "Meu jogo" (erros que mais se repetem) e as estratégias medidas em simulações. O histórico fica só no navegador.
+
+- Usa motor próprio (`motor.js`) com regras fixas: duplas, lixo aberto, batida presa, vulnerável, morto virado e meta de 2000.
+- Partida online e partida comum contra bots não usam nada disso. A mesa (`table.ts`) só mostra esses elementos quando o treino passa os ganchos `dockTop`, `endExtra`, `tipIds` e `handHidden`.

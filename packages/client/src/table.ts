@@ -11,6 +11,11 @@ export interface TableOptions {
   onRules: () => void;
   onRestart: () => void;
   chatButton?: () => HTMLElement;
+  // Ganchos do treino contra bots. Sem eles, a mesa fica igual.
+  dockTop?: () => HTMLElement;
+  endExtra?: () => HTMLElement | null;
+  tipIds?: () => number[];
+  handHidden?: () => boolean;
 }
 
 export interface TableUi {
@@ -481,10 +486,16 @@ export function createTable(controller: TableController, options: TableOptions):
 
   function handElement(view: PlayerView): HTMLElement {
     const showing = revealing(view);
-    const cards = sortHand(view.hand, sortMode).map((card, index) => {
+    const hidden = !showing && options.handHidden?.() === true;
+    const cards = hidden ? view.hand.map((_, index) => {
+      const back = cardBack();
+      back.style.setProperty('--i', String(index));
+      return back;
+    }) : sortHand(view.hand, sortMode).map((card, index) => {
       const element = cardElement(card, { selected: selection.has(card.id) });
       element.style.setProperty('--i', String(index));
       if (!showing && picked.has(card.id)) element.classList.add('picked', ...(card.id === view.lixoTop ? ['locked'] : []));
+      if (!showing && options.tipIds?.().includes(card.id)) element.classList.add('dica');
       if (showing) element.append(el('span', 'deduct', `-${cardPoints(card)}`));
       element.tabIndex = 0;
       element.setAttribute('role', 'button');
@@ -585,7 +596,7 @@ export function createTable(controller: TableController, options: TableOptions):
     const key = `${view.handNumber}:${view.phase}`;
     const still = key === shownModal;
     shownModal = key;
-    return el('div', `modal-backdrop${still ? ' still' : ''}`, el('div', `modal${still ? ' still' : ''}`, el('h2', '', title), resultRows(result), totals, actions));
+    return el('div', `modal-backdrop${still ? ' still' : ''}`, el('div', `modal${still ? ' still' : ''}`, el('h2', '', title), resultRows(result), totals, options.endExtra?.() ?? null, actions));
   }
 
   function batedor(view: PlayerView): string | null {
@@ -1468,6 +1479,7 @@ export function createTable(controller: TableController, options: TableOptions):
       : el(
           'div',
           `dock${myTurn(view) ? ' active' : ''}${canTakeLixo(view) ? ' take-lixo' : ''}${performance.now() < mortoArrivingUntil ? ' morto-arriving' : ''}`,
+          options.dockTop?.() ?? null,
           handElement(view),
         );
     if (controller.turnTimer !== undefined && !watching) dock.prepend(myTurn(view) && controller.turnTimer ? timerBar(controller.turnTimer) : el('div', 'turn-bar idle'));
