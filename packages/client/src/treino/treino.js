@@ -4,8 +4,8 @@ import { eventPause, explainSequence } from '@canastra/shared';
 import { button, el } from '../dom';
 import { createTable } from '../table';
 import { ESTNOTA, ESTRATEGIAS } from './estrategias.js';
-import { Engine } from './motor.js';
-import { PESOS } from './pesos.js';
+import { Engine } from '@canastra/shared/src/motor/motor.js';
+import { PESOS } from '@canastra/shared/src/motor/pesos.js';
 import './treino.css';
 
 const G=Engine(),P={...G.P0,...PESOS},{S,R}=G;

@@ -13,6 +13,7 @@ import {
   CHAT_BURST,
   CHAT_HISTORY,
   CHAT_WINDOW_MS,
+  type Action,
   type ChatEntry,
   type ClientMessage,
   type GameState,
@@ -20,6 +21,7 @@ import {
   type SeatInfo,
   type ServerMessage,
 } from '@canastra/shared';
+import { strongAction } from './bots';
 
 export interface Socket {
   readonly open: boolean;
@@ -68,6 +70,7 @@ export class Room {
   private state: GameState | null = null;
   private readonly rng = { rngState: randomSeed() };
   private botTimer: ReturnType<typeof setTimeout> | null = null;
+  private botTurn = 0;
   private turnTimer: ReturnType<typeof setTimeout> | null = null;
   private graceTimer: ReturnType<typeof setTimeout> | null = null;
   private turnKey = '';
@@ -429,6 +432,7 @@ export class Room {
     this.botTimer = null;
     this.turnTimer = null;
     this.graceTimer = null;
+    this.botTurn++;
   }
 
   private schedule(): void {
@@ -441,16 +445,25 @@ export class Room {
       const occupant = this.seats[seat];
       const timedOut = this.autoSeat === seat && occupant !== null && !this.offlineTooLong(occupant);
       const random = () => nextRandom(this.rng);
-      const action = (timedOut ? timeoutAction(view, random) : null) ?? botAction(view, random);
-      if (!action) return;
-      const delay = Math.max(0, this.pauseUntil - now()) + BOT_PACE * (action.type === 'descartar' ? DELAYS.descartar : state.phase === 'comprar' ? DELAYS.comprar : DELAYS.jogar);
-      this.botTimer = setTimeout(() => {
-        this.botTimer = null;
-        if (this.state !== state || state.turn !== seat) return;
-        const result = applyAction(state, seat, action);
-        if (!result.ok) applyAction(state, seat, fallbackAction(state, seat));
-        this.changed();
-      }, delay);
+      const started = now();
+      const turn = this.botTurn;
+      const play = (action: Action | null) => {
+        if (!action || turn !== this.botTurn || this.state !== state) return;
+        const pace = BOT_PACE * (action.type === 'descartar' ? DELAYS.descartar : state.phase === 'comprar' ? DELAYS.comprar : DELAYS.jogar);
+        this.botTimer = setTimeout(() => {
+          this.botTimer = null;
+          if (this.state !== state || state.turn !== seat) return;
+          const result = applyAction(state, seat, action);
+          if (!result.ok) {
+            const plain = botAction(viewFor(state, seat), random);
+            if (!plain || !applyAction(state, seat, plain).ok) applyAction(state, seat, fallbackAction(state, seat));
+          }
+          this.changed();
+        }, Math.max(0, Math.max(started, this.pauseUntil) + pace - now()));
+      };
+      const timeout = timedOut ? timeoutAction(view, random) : null;
+      if (timeout) play(timeout);
+      else void strongAction(view).then((action) => play(action ?? botAction(view, random)));
       return;
     }
     if (this.deadline !== null) {

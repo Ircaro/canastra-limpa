@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Engine } from '../src/treino/motor.js';
-import { PESOS } from '../src/treino/pesos.js';
+import { Engine } from '@canastra/shared/src/motor/motor.js';
+import { PESOS } from '@canastra/shared/src/motor/pesos.js';
 
 const G = Engine();
 const P = { ...G.P0, ...PESOS };

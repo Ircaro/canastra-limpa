@@ -97,6 +97,7 @@ Se uma publicação falhar, rode uma execução nova em **Actions → GitHub Pag
 
 **Jogar contra bots** usa os bots de `packages/client/src/treino` quando as regras são: duplas, lixo aberto, só os 2 de coringa, duque até o 8 e os dois mortos. A meta e o vulnerável são livres. Mostra dica com o motivo, a última jogada, desfazer, "Meu jogo" (erros que mais se repetem) e as estratégias medidas em simulações. O histórico fica só no navegador, e dá para sair e continuar a partida depois.
 
-- Tem motor próprio (`motor.js`), com batida presa e morto virado.
-- Com outras regras, jogam os bots de `@canastra/shared`, sem dica.
-- A partida online não usa nada disso. A mesa (`table.ts`) só mostra esses elementos quando recebe os ganchos `dockTop`, `endExtra`, `tipIds` e `handHidden`.
+- O motor (`packages/shared/src/motor/motor.js`) tem batida presa e morto virado na partida contra bots.
+- Com outras regras, jogam os bots antigos (`bot.ts`), sem dica.
+- **Nas salas online**, os bots são os mesmos quando a sala usa essas regras, mas valem as regras do `game.ts`. O `ponte.js` traduz o que o lugar pode ver, e o servidor simula num worker (`pensador.js`) por até `BOT_THINK_MS` (450). Em máquina lenta, com poucas simulações, vale a estratégia aprendida.
+- Dica, histórico e estratégias não aparecem no online.  A mesa (`table.ts`) só mostra esses elementos quando recebe os ganchos `dockTop`, `endExtra`, `tipIds` e `handHidden`.

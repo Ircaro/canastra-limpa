@@ -3,7 +3,7 @@ import '@fontsource/roboto-condensed/latin-500.css';
 import '@fontsource/roboto-condensed/latin-700.css';
 import '@fontsource/roboto-condensed/latin-900.css';
 import './style.css';
-import { DEFAULT_RULES, PASSWORD_MAX_LENGTH, TARGETS, botAction, isRoomCode, normalizeRoomCode, sanitizeName, sanitizePassword, sanitizeRules, type ClientMessage, type RuleSet } from '@canastra/shared';
+import { DEFAULT_RULES, PASSWORD_MAX_LENGTH, TARGETS, botAction, isRoomCode, normalizeRoomCode, sanitizeName, sanitizePassword, sanitizeRules, temBotForte, type ClientMessage, type RuleSet } from '@canastra/shared';
 import { cardElement } from './cards';
 import { ChatWidget } from './chat';
 import { button, el } from './dom';
@@ -248,9 +248,8 @@ function ruleOptions(online: boolean): HTMLElement {
   );
 }
 
-/** Os bots novos jogam em duplas, com lixo aberto, só os 2 de coringa, duque até o 8 e dois mortos. Meta e vulnerável são livres. */
 function hasNewBots({ seats, rules }: Config): boolean {
-  return seats === 4 && rules.lixo === 'aberto' && rules.coringas === 'dois' && rules.duque === 'ate8' && rules.mortos === 'dois';
+  return temBotForte(seats, rules);
 }
 
 function setupScreen(): HTMLElement {

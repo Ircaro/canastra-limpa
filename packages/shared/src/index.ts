@@ -7,3 +7,4 @@ export * from './rules';
 export * from './view';
 export * from './protocol';
 export * from './chat';
+export { jogadaForte, temBotForte } from './motor/ponte.js';
