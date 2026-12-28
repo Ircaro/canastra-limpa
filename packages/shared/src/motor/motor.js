@@ -158,6 +158,10 @@ function abre(g,P){
     if(!b)return null;first=first||b;x.m[t]=setMeld(x.m[t],b.i,b.m);x.h[p]=without(x.h[p],b.c);
     if(somaP(x.m[t])>=x.min[t]){const v=x.h[p].length?tableV(x.m[t],P,e)+handV(x.h[p],P,e)-b0:999;return g.m[t].length||v>-15?first:null}}
   return null}
+// depois desta jogada, a dupla vulnerável ainda chega ao mínimo nesta mesma vez?
+function chega(g,a,P){
+  const p=g.turn,t=p&1,x=Object.assign({},g,{h:g.h.slice(),m:g.m.slice()});x.m[t]=setMeld(g.m[t],a.i,a.m);x.h[p]=without(g.h[p],a.c);
+  return somaP(x.m[t])>=g.min[t]||!!abre(x,P)}
 // com muita carta por vir e a mão ainda cheia, o duque fica guardado: nem de curinga, nem preso num 2-3-4 novo
 function segura(g,a){
   if(g.cava.length+11*g.mortos.length<=20||g.h[g.turn].length-a.c.length<=3)return false;
@@ -246,17 +250,20 @@ function candidates(g,P,max){
   if(g.ph===2)return cegas(g);
   if(!g.ph)return canLixo(g)?[{k:'cava'},{k:'lixo'}]:[{k:'cava'}];
   const e=stage(g),base={t:tableV(g.m[g.turn&1],P,e),h:handV(g.h[g.turn],P,e)};
-  let pl=plays(g);for(const a of pl)a.v=playGain(g,a,P,e,base);pl.sort((a,b)=>b.v-a.v);
-  if(!precisa(g,g.turn&1))pl=pl.filter(a=>!segura(g,a));
+  const falta=precisa(g,g.turn&1),meio=falta&&g.m[g.turn&1].length>0;
+  let pl=plays(g);if(falta)pl=pl.filter(a=>chega(g,a,P)); // vulnerável: só começa a baixar se a conta fechar
+  for(const a of pl)a.v=playGain(g,a,P,e,base);pl.sort((a,b)=>b.v-a.v);
+  if(!falta)pl=pl.filter(a=>!segura(g,a));
+  if(meio&&pl.length)return pl.slice(0,max+1); // já começou: termina de abrir antes de descartar
   // jogo limpo pronto, sem gastar duque, não fica parado na mão: escolhe entre as baixadas, sem a opção de só descartar
-  const desce=P.desce!==0&&!precisa(g,g.turn&1)&&!(g.livre&&g.h[g.turn].length===1)?pl.filter(limpo):[];
+  const desce=P.desce!==0&&!falta&&!(g.livre&&g.h[g.turn].length===1)?pl.filter(limpo):[];
   if(desce.length)return desce.concat(pl.filter(a=>!limpo(a))).slice(0,max+1);
   const out=pl.slice(0,max);if(g.h[g.turn].length>1||(g.livre&&canBat(g,g.turn&1,g.m[g.turn&1])))out.push(...rankDisc(g,P).slice(0,max));return out}
 // Avalia candidatos nos mesmos mundos. Retorna [{a,mean}] ordenado.
 function think(g,P,o){
   g.pesos=null;const me=g.turn,c=o.cands||candidates(g,P,o.max||4),sum=c.map(()=>0),rnd=o.rnd||Math.random,t0=Date.now();let n=0;
   const pol=policy(g,P),same=(x,y)=>x.k===y.k&&(x.k==='desc'?x.c%52===y.c%52:x.k==='jogo'?x.i===y.i&&x.c.length===y.c.length&&x.c.every(q=>y.c.includes(q)):true);
-  if(!c.some(x=>same(x,pol))&&!(pol.k==='desc'&&P.desce!==0&&c.length&&!c.some(x=>x.k==='desc')&&g.ph===1)){c.push(pol);sum.push(0)}
+  if(!c.some(x=>same(x,pol))&&!(pol.k==='desc'&&(P.desce!==0||precisa(g,me&1))&&c.length&&!c.some(x=>x.k==='desc')&&g.ph===1)){c.push(pol);sum.push(0)}
   if(c.length>1)while(n<o.worlds&&(!o.ms||n<6||Date.now()-t0<o.ms*(n<20?3:1))){ // aparelho lento: pensa um pouco mais, até ter 20 simulações
     const w=sampleWorld(g,me,rnd);c.forEach((a,i)=>{const x=clone(w);act(x,a);sum[i]+=rollout(x,P,o.turns||10,me&1)});n++}
   const pi=c.findIndex(x=>same(x,pol)),k=o.prior??8;
