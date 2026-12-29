@@ -55,11 +55,18 @@ export function estadoDoMotor(view, random = Math.random) {
   const nossos = [0, 1].map((team) => view.melds.filter((meld) => meld.team === team));
   const vale = view.rules.vulneravel && view.rules.meta !== 0;
   const meus = new Set(mao);
+  const jogos = nossos.map((melds) => melds.map(jogoDoMotor));
+  const compra = view.log.findLastIndex((acao) => acao.seat === view.seat && (acao.type === 'comprar' || acao.type === 'pegarLixo'));
+  const minhas = view.phase === 'jogar' ? view.log.slice(compra + 1) : [];
+  const mexidos = new Set(minhas.filter((acao) => acao.seat === view.seat && (acao.type === 'baixar' || acao.type === 'adicionar')).map((acao) => acao.meld));
+  const time = view.seat % 2;
+  const vis = [null, null, null, null];
+  vis[(view.seat + 2) % 4] = jogos[time].map((jogo, index) => (mexidos.has(nossos[time][index].id) ? null : jogo));
   return {
     ids: nossos.map((melds) => melds.map((meld) => meld.id)),
     g: {
       h, mortos, cava: resto, lixo,
-      m: nossos.map((melds) => melds.map(jogoDoMotor)),
+      m: jogos, vis,
       took: view.mortoCount.slice(), turn: view.seat, ph: view.phase === 'comprar' ? 0 : 1, over: false, bat: -1,
       known: conhecidas.map((cards, seat) => (seat === view.seat ? view.known[seat].map((card) => troca(card.id)).filter((id) => meus.has(id)) : cards)),
       nt: 0, vt: view.lixoTop === null ? -1 : troca(view.lixoTop), livre: true, ev: null,

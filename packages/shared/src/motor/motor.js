@@ -59,7 +59,7 @@ function deal(rnd,start,pl){
   const mortos=[d.splice(0,11),d.splice(0,11)];
   return{h,mortos,cava:d,lixo:[],m:[[],[]],took:[0,0],turn:start,ph:0,over:false,bat:-1,known:[[],[],[],[]],nt:0,ev:[],vul:[0,1].map(t=>!!pl&&pl[t]>=1000),ab:[false,false],min:[75,75]};
 }
-function clone(g){return{h:g.h.map(x=>x.slice()),mortos:g.mortos.map(x=>x.slice()),cava:g.cava.slice(),lixo:g.lixo.slice(),m:g.m.map(x=>x.slice()),took:g.took.slice(),turn:g.turn,ph:g.ph,over:g.over,bat:g.bat,known:g.known.map(x=>x.slice()),nt:g.nt,vt:g.vt,livre:g.livre,ev:g.ev?g.ev.slice():null,vul:g.vul,ab:g.ab&&g.ab.slice(),min:g.min&&g.min.slice()}}
+function clone(g){return{h:g.h.map(x=>x.slice()),mortos:g.mortos.map(x=>x.slice()),cava:g.cava.slice(),lixo:g.lixo.slice(),m:g.m.map(x=>x.slice()),took:g.took.slice(),turn:g.turn,ph:g.ph,over:g.over,bat:g.bat,known:g.known.map(x=>x.slice()),nt:g.nt,vt:g.vt,livre:g.livre,ev:g.ev?g.ev.slice():null,vul:g.vul,ab:g.ab&&g.ab.slice(),min:g.min&&g.min.slice(),vis:g.vis}}
 const hasClean=ms=>ms.some(m=>m.clean&&m.len>=7);
 function canBat(g,t,ms){return g.mortos.length&&!g.took[t]?true:hasClean(ms)}
 // com 1 carta na mão não se pega lixo de 1 carta (nem para bater, nem para trocar)
@@ -93,10 +93,10 @@ function act(g,a){
     if(g.vul&&g.vul[t]&&!g.ab[t]&&somaP(g.m[t])>=g.min[t])g.ab[t]=true;
     if(!g.h[p].length){if(g.mortos.length){g.h[p]=g.mortos.shift();g.took[t]++;g.ph=g.livre?1:2;return 'morto'}g.over=true;g.bat=t;return 'bateu'}
   }else{
-    if(precisa(g,t)&&g.m[t].length){const v=g.m[t].flatMap(meldCards);g.m[t]=[];g.h[p].push(...v);g.known[p].push(...v);g.min[t]+=15} // não abriu: jogos voltam
+    if(precisa(g,t)&&g.m[t].length){const v=g.m[t].flatMap(meldCards);g.m[t]=[];g.h[p].push(...v);g.known[p].push(...v);g.min[t]+=15;g.vis=null} // não abriu: jogos voltam
     g.h[p]=g.h[p].filter(c=>c!==a.c);g.known[p]=g.known[p].filter(c=>c!==a.c);g.lixo.push(a.c);if(g.ev)g.ev.push([p,2,[a.c]]);
     if(!g.h[p].length){if(g.mortos.length){g.h[p]=g.mortos.shift();g.took[t]++}else{g.over=true;g.bat=t;return 'bateu'}} // só com g.livre
-    g.vt=-1;g.turn=(p+1)&3;g.ph=0;g.nt++;
+    g.vis=g.vis?g.vis.slice():[null,null,null,null];g.vis[p]=g.m[t];g.vt=-1;g.turn=(p+1)&3;g.ph=0;g.nt++;
     if(!g.cava.length){if(g.mortos.length)g.cava=g.mortos.shift();else g.over=true}
   }
   return '';
@@ -151,7 +151,7 @@ function playGain(g,a,P,e,base){
   return v}
 // abertura do vulnerável: só começa a baixar se der para chegar ao mínimo nesta vez
 function abre(g,P){
-  const p=g.turn,t=p&1,x={h:g.h.slice(),mortos:g.mortos,cava:g.cava,lixo:g.lixo,m:g.m.slice(),took:g.took,turn:p,livre:g.livre,vul:g.vul,ab:g.ab,min:g.min,vt:g.vt},e=stage(g),b0=tableV(g.m[t],P,e)+handV(g.h[p],P,e);let first=null;
+  const p=g.turn,t=p&1,x={h:g.h.slice(),mortos:g.mortos,cava:g.cava,lixo:g.lixo,m:g.m.slice(),took:g.took,turn:p,livre:g.livre,vul:g.vul,ab:g.ab,min:g.min,vt:g.vt,known:g.known,vis:g.vis},e=stage(g),b0=tableV(g.m[t],P,e)+handV(g.h[p],P,e);let first=null;
   for(let i=0;i<12;i++){const base={t:tableV(x.m[t],P,e),h:handV(x.h[p],P,e)},s0=somaP(x.m[t]);let b=null,bv=-1e9;
     for(const a of plays(x)){a.v=playGain(x,a,P,e,base);const v=a.v+1.5*Math.min(somaP(setMeld(x.m[t],a.i,a.m))-s0,x.min[t]-s0);if(v>bv){bv=v;b=a}}
     if(!b)return null;first=first||b;x.m[t]=setMeld(x.m[t],b.i,b.m);x.h[p]=without(x.h[p],b.c);
@@ -166,6 +166,22 @@ function segura(g,a){
   if(g.cava.length+11*g.mortos.length<=20||g.h[g.turn].length-a.c.length<=3)return false;
   const m=a.m;return (m.w>=0&&a.c.includes(m.w))||(a.i<0&&m.len<5&&a.c.some(c=>R[c]===2))}
 // encaixe limpo de carta natural num jogo já limpo (ou que limpa o jogo): em regra, desce
+function proximoBate(g){
+  const o=(g.turn+1)&3,t=o&1;return g.h[o].length<=2&&!(g.mortos.length&&!g.took[t])&&hasClean(g.m[t])}
+function espera(g,a){
+  const p=g.turn,q=(p+2)&3,t=p&1,w=a.m.w,b=a.i<0?null:g.m[t][a.i];
+  if(w<0||!a.c.includes(w)||(b&&b.w>=0)||g.cava.length+11*g.mortos.length<4||proximoBate(g))return false;
+  let x=b||build(null,a.c.filter(c=>c!==w));if(!x||x.w>=0)return false;
+  for(let mais=true;mais;){mais=false;for(const c of g.h[p])if(R[c]!==2&&S[c]===x.s&&!meldCards(x).includes(c)){const y=build(x,[c]);if(y&&y.w<0){x=y;mais=true}}}
+  const antes=b&&g.vis&&g.vis[q]?g.vis[q][a.i]:null,sn=seenCount(g,p);
+  if(x.len<5)return false;
+  const fora=g.cava.length+11*g.mortos.length+g.h.reduce((v,h,o)=>v+(o===p?0:h.length),0);let semCarta=1;
+  for(const pos of[x.lo-1,x.hi+1]){
+    if(pos<1||pos>14)continue;const c=x.s*13+(pos===14?1:pos)-1,igual=y=>y%52===c;
+    if(g.known[q].some(igual))return true;if(antes&&build(antes,[c]))continue;
+    let n=sn[c];for(const o of[(p+1)&3,(p+3)&3])n+=g.known[o].filter(igual).length;
+    semCarta*=(1-g.h[q].length/fora)**Math.max(0,2-n)}
+  return x.len>=7?semCarta<1:1-semCarta>=.15}
 const limpo=a=>a.m.w<0&&!a.c.some(c=>R[c]===2);
 function extra(a,P,e){return !limpo(a)?0:a.i>=0?(P.enc||0):(P.novo||0)*(a.m.len>3?1:.6)}
 // alguma carta do lixo entra limpa num jogo (da mesa ou novo) agora?
@@ -174,12 +190,12 @@ function bestPlay(g,P){
   if(precisa(g,g.turn&1))return abre(g,P);
   const e=stage(g),base={t:tableV(g.m[g.turn&1],P,e),h:handV(g.h[g.turn],P,e)};let b=null,bv=0;
   const must=g.h[g.turn].length<2&&!g.livre;if(must)bv=-1e9;
-  for(const a of plays(g)){if(!must&&segura(g,a))continue;a.v=playGain(g,a,P,e,base)+extra(a,P,e);if(a.v>bv){bv=a.v;b=a}}
+  for(const a of plays(g)){if(!must&&(segura(g,a)||espera(g,a)))continue;a.v=playGain(g,a,P,e,base)+extra(a,P,e);if(a.v>bv){bv=a.v;b=a}}
   return b}
 // Tenta esvaziar a mão inteira (bater) numa sequência de jogadas; devolve a primeira delas
 function goOut(g,P){
   const p=g.turn,t=p&1,n=g.h[p].length;if(n>16||(!(g.mortos.length&&!g.took[t])&&!g.m[t].some(m=>m.clean&&m.len>4)))return null;
-  const x={h:g.h.slice(),mortos:g.mortos,cava:g.cava,lixo:g.lixo,m:g.m.slice(),took:g.took,turn:p,livre:g.livre,vul:g.vul,ab:g.ab,min:g.min,vt:g.vt},e=stage(g),b0=tableV(g.m[t],P,e)+handV(g.h[p],P,e);let first=null;
+  const x={h:g.h.slice(),mortos:g.mortos,cava:g.cava,lixo:g.lixo,m:g.m.slice(),took:g.took,turn:p,livre:g.livre,vul:g.vul,ab:g.ab,min:g.min,vt:g.vt,known:g.known,vis:g.vis},e=stage(g),b0=tableV(g.m[t],P,e)+handV(g.h[p],P,e);let first=null;
   for(let i=0;i<12;i++){
     const base={t:tableV(x.m[t],P,e),h:handV(x.h[p],P,e)};let b=null,bv=-1e9;
     for(const a of plays(x)){a.v=playGain(x,a,P,e,base);const v=a.v+a.c.length*15;if(v>bv){bv=v;b=a}}
@@ -198,7 +214,7 @@ function rankDisc(g,P){
     out.push({k:'desc',c,v,fit})}
   return out.sort((a,b)=>b.v-a.v)}
 function planV(g,P){ // valor da mão depois de baixar o melhor possível
-  const x={h:g.h.slice(),mortos:g.mortos,cava:g.cava,lixo:[],m:g.m.slice(),took:g.took,turn:g.turn,livre:g.livre,vul:g.vul,ab:g.ab,min:g.min},p=g.turn,t=p&1,e=stage(g);x.vt=-1;let extra=0;
+  const x={h:g.h.slice(),mortos:g.mortos,cava:g.cava,lixo:[],m:g.m.slice(),took:g.took,turn:g.turn,livre:g.livre,vul:g.vul,ab:g.ab,min:g.min,known:g.known,vis:g.vis},p=g.turn,t=p&1,e=stage(g);x.vt=-1;let extra=0;
   for(let i=0;i<14;i++){const a=bestPlay(x,P);if(!a)break;x.m[t]=setMeld(x.m[t],a.i,a.m);x.h[p]=without(x.h[p],a.c);if(!x.h[p].length){extra=g.mortos.length?100+P.morto:200;break}}
   return tableV(x.m[t],P,e)+handV(x.h[p],P,e)+extra}
 function drawPick(g,P){
@@ -252,7 +268,7 @@ function candidates(g,P,max){
   const falta=precisa(g,g.turn&1),meio=falta&&g.m[g.turn&1].length>0;
   let pl=plays(g);if(falta)pl=pl.filter(a=>chega(g,a,P)); // vulnerável: só começa a baixar se a conta fechar
   for(const a of pl)a.v=playGain(g,a,P,e,base);pl.sort((a,b)=>b.v-a.v);
-  if(!falta)pl=pl.filter(a=>!segura(g,a));
+  if(!falta)pl=pl.filter(a=>!segura(g,a)&&(g.h[g.turn].length<2||!espera(g,a)));
   if(meio&&pl.length)return pl.slice(0,max+1); // já começou: termina de abrir antes de descartar
   // jogo limpo pronto, sem gastar duque, não fica parado na mão: escolhe entre as baixadas, sem a opção de só descartar
   const desce=P.desce!==0&&!falta&&!(g.livre&&g.h[g.turn].length===1)?pl.filter(limpo):[];
@@ -267,5 +283,5 @@ function think(g,P,o){
     const w=sampleWorld(g,me,rnd);c.forEach((a,i)=>{const x=clone(w);act(x,a);sum[i]+=rollout(x,P,o.turns||10,me&1)});n++}
   const pi=c.findIndex(x=>same(x,pol)),k=o.prior??8;
   return{n,list:c.map((a,i)=>({a,mean:n?sum[i]/n:0,pol:i===pi,adj:(n?sum[i]/n:0)+(i===pi?k:0)})).sort((a,b)=>b.adj-a.adj)}}
-return{finish,setLam:v=>{LAM=v},cegas,precisa,somaP,pistas,PISTAS,S,R,PT,canLixo,canDisc,build,meldCards,deal,clone,act,score,tryPlay,canBat,hasClean,plays,policy,rankDisc,bestPlay,drawPick,think,sampleWorld,rng,shuffle,P0,NAMES,stage,without,candidates};
+return{finish,setLam:v=>{LAM=v},cegas,precisa,somaP,pistas,PISTAS,S,R,PT,canLixo,canDisc,build,meldCards,deal,clone,act,score,tryPlay,canBat,hasClean,plays,policy,rankDisc,bestPlay,espera,goOut,drawPick,think,sampleWorld,rng,shuffle,P0,NAMES,stage,without,candidates};
 }
