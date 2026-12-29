@@ -4,7 +4,6 @@ const KEY = 'canastra-limpa:som';
 
 let context: AudioContext | null = null;
 let master: GainNode | null = null;
-let noise: AudioBuffer | null = null;
 let enabled = load();
 
 function load(): boolean {
@@ -24,95 +23,60 @@ function ensure(): AudioContext | null {
   master.gain.value = 0.7;
   const compressor = context.createDynamicsCompressor();
   master.connect(compressor).connect(context.destination);
-  noise = context.createBuffer(1, context.sampleRate * 0.4, context.sampleRate);
-  const data = noise.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  void decodeAll(context);
   return context;
 }
 
-function tone(frequency: number, duration: number, options: { type?: OscillatorType; gain?: number; delay?: number; slide?: number } = {}): void {
-  if (!context || !master) return;
-  const start = context.currentTime + (options.delay ?? 0);
-  const oscillator = context.createOscillator();
-  const gain = context.createGain();
-  oscillator.type = options.type ?? 'sine';
-  oscillator.frequency.setValueAtTime(frequency, start);
-  if (options.slide) oscillator.frequency.exponentialRampToValueAtTime(options.slide, start + duration);
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(options.gain ?? 0.12, start + 0.01);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  oscillator.connect(gain).connect(master);
-  oscillator.start(start);
-  oscillator.stop(start + duration + 0.02);
-}
-
-function swish(duration: number, frequency: number, options: { gain?: number; delay?: number } = {}): void {
-  if (!context || !master || !noise) return;
-  const start = context.currentTime + (options.delay ?? 0);
-  const source = context.createBufferSource();
-  source.buffer = noise;
-  const filter = context.createBiquadFilter();
-  filter.type = 'bandpass';
-  filter.frequency.setValueAtTime(frequency, start);
-  filter.frequency.exponentialRampToValueAtTime(frequency * 0.5, start + duration);
-  filter.Q.value = 1.2;
-  const gain = context.createGain();
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(options.gain ?? 0.25, start + 0.015);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  source.connect(filter).connect(gain).connect(master);
-  source.start(start);
-  source.stop(start + duration + 0.02);
-}
-
-const SOUNDS: Record<SoundName, () => void> = {
-  select: () => tone(1250, 0.05, { type: 'triangle', gain: 0.05 }),
-  deselect: () => tone(820, 0.05, { type: 'triangle', gain: 0.04 }),
-  draw: () => swish(0.16, 2600, { gain: 0.22 }),
-  lixo: () => {
-    swish(0.14, 2200, { gain: 0.2 });
-    swish(0.14, 1800, { gain: 0.16, delay: 0.07 });
-  },
-  discard: () => {
-    swish(0.1, 1600, { gain: 0.22 });
-    tone(170, 0.09, { type: 'sine', gain: 0.18, delay: 0.03, slide: 110 });
-  },
-  meld: () => {
-    tone(660, 0.16, { type: 'triangle', gain: 0.1 });
-    tone(880, 0.22, { type: 'triangle', gain: 0.1, delay: 0.08 });
-  },
-  add: () => tone(880, 0.16, { type: 'triangle', gain: 0.09 }),
-  morto: () => [523, 659, 784].forEach((frequency, i) => tone(frequency, 0.22, { type: 'triangle', gain: 0.1, delay: i * 0.09 })),
-  bater: () => [523, 659, 784, 1046].forEach((frequency, i) => tone(frequency, i === 3 ? 0.5 : 0.18, { type: 'square', gain: 0.06, delay: i * 0.11 })),
-  turn: () => {
-    [659, 880, 1319].forEach((frequency, i) => {
-      tone(frequency, i === 2 ? 0.7 : 0.35, { type: 'sine', gain: 0.13, delay: i * 0.13 });
-      tone(frequency * 2, i === 2 ? 0.5 : 0.25, { type: 'sine', gain: 0.03, delay: i * 0.13 });
-    });
-    swish(0.25, 5200, { gain: 0.05, delay: 0.26 });
-  },
-  error: () => tone(190, 0.16, { type: 'square', gain: 0.05, slide: 150 }),
-  canastraLimpa: () => {
-    [784, 988, 1175, 1568].forEach((frequency, i) => tone(frequency, i === 3 ? 0.45 : 0.16, { type: 'triangle', gain: 0.09, delay: i * 0.08 }));
-    [2637, 3136].forEach((frequency, i) => tone(frequency, 0.25, { type: 'sine', gain: 0.03, delay: 0.34 + i * 0.07 }));
-  },
-  canastraSuja: () => [392, 494, 587, 784].forEach((frequency, i) => tone(frequency, i === 3 ? 0.4 : 0.15, { type: 'triangle', gain: 0.09, delay: i * 0.09 })),
-  mortoVoa: () => {
-    swish(0.45, 1400, { gain: 0.22 });
-    tone(330, 0.5, { type: 'sine', gain: 0.08, slide: 660 });
-  },
-  brilho: () => {
-    [1568, 2093, 2637, 3136].forEach((frequency, i) => tone(frequency, 0.35, { type: 'sine', gain: 0.045, delay: i * 0.06 }));
-    swish(0.3, 6000, { gain: 0.06, delay: 0.05 });
-  },
-  mortoMonte: () => {
-    [784, 659, 523, 392].forEach((frequency, i) => tone(frequency, 0.2, { type: 'triangle', gain: 0.09, delay: i * 0.08 }));
-    swish(0.18, 900, { gain: 0.2, delay: 0.3 });
-  },
-  deal: () => {
-    for (let i = 0; i < 6; i++) swish(0.08, 2400, { gain: 0.14, delay: i * 0.06 });
-  },
+const SOUNDS: Record<SoundName, readonly (readonly [file: string, gain: number])[]> = {
+  select: [['select-a1', 0.187], ['select-a2', 0.195]],
+  deselect: [['deselect-a1', 0.152]],
+  draw: [['draw-b1', 0.229], ['draw-b2', 0.234], ['draw-b3', 0.249], ['draw-b4', 0.256]],
+  discard: [['discard-b1', 0.378], ['discard-b2', 0.335]],
+  lixo: [['lixo-a1', 0.163]],
+  meld: [['meld-b1', 0.256]],
+  add: [['add-a1', 0.201], ['add-a2', 0.187]],
+  deal: [['deal-a1', 0.101], ['deal-a2', 0.101]],
+  turn: [['turn-a1', 0.754]],
+  error: [['error-a1', 0.286]],
+  morto: [['morto-d1', 0.275]],
+  mortoVoa: [['mortoVoa-a1', 0.381]],
+  mortoMonte: [['mortoMonte-b1', 0.225]],
+  brilho: [['brilho-a1', 0.308]],
+  canastraLimpa: [['canastraLimpa-a1', 0.29]],
+  canastraSuja: [['canastraSuja-a1', 0.279]],
+  bater: [['bater-a1', 0.259]],
 };
+const VARIED = new Set<SoundName>(['draw', 'discard', 'add', 'select', 'deselect']);
+
+const urls = import.meta.glob<string>('./sons/*.mp3', { eager: true, query: '?url', import: 'default' });
+const files = new Map(Object.entries(urls).map(([path, url]) => [path.slice('./sons/'.length, -'.mp3'.length), fetch(url).then((response) => (response.ok ? response.arrayBuffer() : null)).catch(() => null)]));
+const buffers = new Map<string, AudioBuffer>();
+const lastTake = new Map<SoundName, number>();
+
+async function decodeAll(audio: AudioContext): Promise<void> {
+  await Promise.all([...files].map(async ([name, file]) => {
+    const bytes = await file;
+    if (!bytes) return;
+    audio.decodeAudioData(bytes, (buffer) => buffers.set(name, buffer), () => undefined);
+  }));
+}
+
+function playTake(audio: AudioContext, name: SoundName): void {
+  const takes = SOUNDS[name];
+  let index = Math.floor(Math.random() * takes.length);
+  if (takes.length > 1 && index === lastTake.get(name)) index = (index + 1) % takes.length;
+  lastTake.set(name, index);
+  const [file, gain] = takes[index];
+  const buffer = buffers.get(file);
+  if (!buffer || !master) return;
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  if (VARIED.has(name)) source.playbackRate.value = 0.97 + Math.random() * 0.06;
+  const volume = audio.createGain();
+  volume.gain.value = gain;
+  source.connect(volume).connect(master);
+  source.start();
+}
 
 export const sound = {
   get enabled(): boolean {
@@ -126,7 +90,7 @@ export const sound = {
     if (!enabled) return;
     const audio = ensure();
     if (!audio || audio.state !== 'running') return;
-    SOUNDS[name]();
+    playTake(audio, name);
   },
   toggle(): boolean {
     enabled = !enabled;
