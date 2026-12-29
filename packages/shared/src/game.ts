@@ -310,6 +310,19 @@ function passTurn(state: GameState): void {
   endHand(state, null);
 }
 
+export function lockedByLixo(table: { lixoTop: number | null; melds: readonly Meld[]; hand: readonly Card[] }, card: Card): boolean {
+  if (table.lixoTop === null) return false;
+  if (card.id === table.lixoTop) return true;
+  const taken = [...table.hand, ...table.melds.flatMap((meld) => meld.cards)].find((item) => item.id === table.lixoTop);
+  return taken !== undefined && taken.rank === card.rank && taken.suit === card.suit;
+}
+
+const ONLY_LOCKED_LEFT = 'Não dá para ficar só com carta igual à que você pegou do lixo: ela era a única do lixo e não pode ser descartada nesta vez.';
+
+function onlyLockedLeft(lixoTop: number | null, melds: readonly Meld[], hand: readonly Card[]): boolean {
+  return hand.length > 0 && hand.every((card) => lockedByLixo({ lixoTop, melds, hand }, card));
+}
+
 export function applyAction(state: GameState, seat: number, action: Action): ActionResult {
   if (state.phase === 'fimDeMao' || state.phase === 'fimDePartida') return { ok: false, error: 'A mão já terminou' };
   if (seat !== state.turn) return { ok: false, error: 'Não é a sua vez' };
@@ -356,7 +369,7 @@ export function applyAction(state: GameState, seat: number, action: Action): Act
     }
     const rest = state.lixo.slice(0, -1);
     const remaining = hand.length - used.length + rest.length;
-    const problem = checkRemaining(state, seat, remaining, plan.melds);
+    const problem = checkRemaining(state, seat, remaining, plan.melds) ?? (onlyLockedLeft(state.lixoTop, plan.melds, [...removeCards(hand, used), ...rest]) ? ONLY_LOCKED_LEFT : null);
     if (problem) {
       state.lixoTop = null;
       return { ok: false, error: problem };
@@ -382,7 +395,7 @@ export function applyAction(state: GameState, seat: number, action: Action): Act
     const problem = checkRemaining(state, seat, hand.length - cards.length, plan.melds);
     if (problem) return { ok: false, error: problem };
     const left = removeCards(hand, cards);
-    if (left.length === 1 && left[0].id === state.lixoTop) return { ok: false, error: 'Não dá para ficar só com a carta que você pegou do lixo: ela era a única do lixo e não pode ser descartada de volta.' };
+    if (onlyLockedLeft(state.lixoTop, plan.melds, left)) return { ok: false, error: ONLY_LOCKED_LEFT };
     state.melds = plan.melds;
     state.nextMeldId = plan.nextMeldId;
     state.hands[seat] = removeCards(hand, cards);
@@ -396,7 +409,7 @@ export function applyAction(state: GameState, seat: number, action: Action): Act
   if (state.phase !== 'jogar') return { ok: false, error: 'Compre uma carta antes de descartar' };
   const card = hand.find((item) => item.id === action.card);
   if (!card) return { ok: false, error: 'Carta inválida' };
-  if (card.id === state.lixoTop) return { ok: false, error: 'Você pegou só essa carta do lixo, então não pode descartar ela mesma. Descarte outra.' };
+  if (lockedByLixo({ lixoTop: state.lixoTop, melds: state.melds, hand }, card)) return { ok: false, error: 'Você pegou só essa carta do lixo, então não pode descartar ela nem outra igual nesta vez. Descarte outra.' };
   if (hand.length === 1 && !outcomeFor(state, seat)) return { ok: false, error: emptyHandProblem(state, teamOf(seat)) };
   revertOpening(state, seat);
   state.hands[seat] = removeCards(state.hands[seat], [card]);
@@ -437,7 +450,7 @@ export function eventPause(state: Pick<GameState, 'log' | 'monte' | 'rules'>, fr
 export function fallbackAction(state: GameState, seat: number): Action {
   if (state.phase === 'comprar') return { type: 'comprar' };
   const hand = state.hands[seat];
-  const card = hand.find((item) => item.id !== state.lixoTop) ?? hand[0];
+  const card = hand.find((item) => !lockedByLixo({ lixoTop: state.lixoTop, melds: state.melds, hand }, item)) ?? hand[0];
   return { type: 'descartar', card: card.id };
 }
 

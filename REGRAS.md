@@ -30,7 +30,7 @@ Canastra Limpa é um jogo de buraco online. Este documento é a referência das 
 3. **Descartar:** coloca 1 carta da mão no lixo, o que encerra a vez. A única exceção é bater baixando a última carta.
 
 - **Uma carta só:** com uma carta só na mão, não dá para pegar o lixo quando ele tem uma carta só (seria só trocar uma pela outra).
-- **Lixo de uma carta:** se você pegou o lixo quando ele tinha uma carta só, não pode descartar essa mesma carta, nem baixar deixando só ela na mão. Pegando duas ou mais, pode descartar qualquer uma.
+- **Lixo de uma carta:** se você pegou o lixo quando ele tinha uma carta só, não pode descartar essa carta nem outra igual (mesmo número e naipe) naquela vez, nem baixar deixando só carta igual a ela na mão. Pegando duas ou mais, pode descartar qualquer uma.
 
 ### Lixo (configurável)
 

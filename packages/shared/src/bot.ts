@@ -1,5 +1,5 @@
 import { CANASTRA_SIZE, cardPoints, isJoker, isWild, type Card } from './cards';
-import { applyAction, emptyHandOutcome, extendMeld, needsOpening, openingPoints, teamOf, type Action, type Meld } from './game';
+import { applyAction, emptyHandOutcome, extendMeld, lockedByLixo, needsOpening, openingPoints, teamOf, type Action, type Meld } from './game';
 import { LIMPA_ATE, arrangeSequence, naturalHigh } from './melds';
 import { stateFromView } from './protocol';
 import { viewFor, type PlayerView } from './view';
@@ -243,7 +243,7 @@ function keepScore(view: PlayerView, card: Card): number {
 }
 
 function discardDecision(view: PlayerView, random: () => number): Action {
-  const options = view.hand.filter((card) => card.id !== view.lixoTop);
+  const options = view.hand.filter((card) => !lockedByLixo(view, card));
   const ranked = (options.length > 0 ? options : view.hand).map((card) => ({ card, score: keepScore(view, card) + random() * 4 })).sort((a, b) => a.score - b.score);
   return { type: 'descartar', card: ranked[0].card.id };
 }
@@ -292,7 +292,7 @@ export function timeoutAction(view: PlayerView, random: () => number): Action | 
   if (view.phase !== 'jogar') return null;
   const helpsRival = (card: Card) => rivalMelds(view).some((meld) => extended(meld, [card]) !== null);
   const ranked = view.hand
-    .filter((card) => card.id !== view.lixoTop)
+    .filter((card) => !lockedByLixo(view, card))
     .map((card) => ({ card, score: (isWild(card) ? 2000 : 0) + (helpsRival(card) ? 1000 : 0) + keepScore(view, card) + random() * 4 }))
     .sort((a, b) => a.score - b.score);
   for (const { card } of ranked) {

@@ -54,6 +54,44 @@ describe('lixo de uma carta', () => {
     expect(state.lixoTop).toBeNull();
   });
 
+  it('pegando um lixo de uma carta só, não descarta a igual que já tinha, nem depois de baixar a que pegou', () => {
+    const state = table();
+    const twin = card(3, 'ouros');
+    const other = card(3, 'copas');
+    const only = card(3, 'ouros');
+    const pair = run(4, 5, 'ouros');
+    state.hands[0] = [twin, other, ...pair, card(9, 'paus')];
+    state.lixo = [only];
+    applyAction(state, 0, { type: 'pegarLixo' });
+    expect(applyAction(state, 0, { type: 'descartar', card: twin.id }).ok).toBe(false);
+    expect(applyAction(state, 0, { type: 'baixar', cards: [only, ...pair].map((item) => item.id) }).ok).toBe(true);
+    expect(applyAction(state, 0, { type: 'descartar', card: twin.id }).ok).toBe(false);
+    expect(applyAction(state, 0, { type: 'descartar', card: other.id }).ok).toBe(true);
+    state.hands[1] = [card(12, 'paus'), card(11, 'paus')];
+    applyAction(state, 1, { type: 'comprar' });
+    applyAction(state, 1, { type: 'descartar', card: state.hands[1][0].id });
+    applyAction(state, 0, { type: 'comprar' });
+    expect(applyAction(state, 0, { type: 'descartar', card: twin.id }).ok).toBe(true);
+  });
+
+  it('não baixa deixando só cartas iguais à que pegou do lixo', () => {
+    for (const rules of [{}, { lixo: 'fechado' as const }]) {
+      const state = table(rules);
+      const twin = card(3, 'ouros');
+      const only = card(3, 'ouros');
+      const pair = run(4, 5, 'ouros');
+      state.hands[0] = [twin, ...pair];
+      state.lixo = [only];
+      const cards = pair.map((item) => item.id);
+      if (rules.lixo) expect(applyAction(state, 0, { type: 'pegarLixo', cards }).ok).toBe(false);
+      else {
+        applyAction(state, 0, { type: 'pegarLixo' });
+        expect(applyAction(state, 0, { type: 'baixar', cards: [only.id, ...cards] }).ok).toBe(false);
+      }
+      expect(state.melds).toHaveLength(0);
+    }
+  });
+
   it('pegando duas ou mais cartas do lixo, pode descartar qualquer uma', () => {
     for (const count of [2, 3]) {
       const state = table();

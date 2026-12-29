@@ -67,17 +67,16 @@ function canBat(g,t,ms){return g.mortos.length&&!g.took[t]?true:hasClean(ms)}
 const somaP=ms=>{let v=0;for(const m of ms)v+=m.pts;return v};
 function precisa(g,t){return !!g.vul&&g.vul[t]&&!g.ab[t]&&somaP(g.m[t])<g.min[t]}
 function canLixo(g){return g.lixo.length>1||(g.lixo.length===1&&g.h[g.turn].length>1)}
-// quem pega lixo de 1 carta não pode devolver a própria carta (g.vt); a igual, do outro baralho, pode
 // g.livre = regras das salas online: morto não vem virado e dá para bater descartando
-function canDisc(g,c){return c!==g.vt&&(g.h[g.turn].length>1||(!!g.livre&&canBat(g,g.turn&1,g.m[g.turn&1])))}
+function canDisc(g,c){return c%52!==g.vt%52&&(g.h[g.turn].length>1||(!!g.livre&&canBat(g,g.turn&1,g.m[g.turn&1])))}
 function setMeld(ms,i,m){const a=ms.slice();if(i<0)a.push(m);else a[i]=m;return a}
 // devolve o jogo resultante ou null; err() explica
 function tryPlay(g,i,cards){
   const t=g.turn&1,ms=g.m[t],m=build(i<0?null:ms[i],cards);if(!m)return null;
-  const L=g.h[g.turn].length-cards.length;if(L>=2)return g.vt>=0&&!g.h[g.turn].some(c=>c!==g.vt&&!cards.includes(c))?null:m;
+  const L=g.h[g.turn].length-cards.length;if(L>=2)return g.vt>=0&&!g.h[g.turn].some(c=>c%52!==g.vt%52&&!cards.includes(c))?null:m;
   const a=setMeld(ms,i,m);if(precisa(g,t)&&somaP(a)<g.min[t])return null;if(!canBat(g,t,a))return null;
   if(L===0)return m;
-  if(g.livre)return g.h[g.turn].find(c=>!cards.includes(c))!==g.vt?m:null;
+  if(g.livre)return g.h[g.turn].find(c=>!cards.includes(c))%52!==g.vt%52?m:null;
   const last=g.h[g.turn].find(c=>!cards.includes(c));
   return a.some((x,k)=>{const y=build(x,[last]);return y&&canBat(g,t,setMeld(a,k,y))})?m:null;
 }
@@ -191,7 +190,7 @@ function goOut(g,P){
 function seenCount(g,p){const n=new Uint8Array(52);for(const c of g.lixo)n[c%52]++;for(const c of g.h[p])n[c%52]++;for(const T of g.m)for(const m of T)for(const c of meldCards(m))n[c%52]++;return n}
 function rankDisc(g,P){
   const p=g.turn,h=g.h[p],e=stage(g),opp=g.m[1-(p&1)],no=!hasClean(opp),sn=seenCount(g,p),nx=g.h[(p+1)&3].length,trava=nx===1&&!g.lixo.length,done=new Set(),out=[];
-  for(const c of h){if(done.has(c%52)||(c===g.vt&&h.length>1))continue;done.add(c%52);
+  for(const c of h){if(done.has(c%52)||(c%52===g.vt%52&&h.length>1))continue;done.add(c%52);
     let v=handV(h.filter(x=>x!==c),P,e),fit=0;
     for(const m of opp){const x=build(m,[c]);if(x)fit=Math.max(fit,meldV(x,P,e,no)-meldV(m,P,e,no)+4)}
     v-=(fit*P.oppfit+(fit>0?P.pile*g.lixo.length+(nx<4?P.risco*(4-nx):0):0))*(trava?.3:1);
