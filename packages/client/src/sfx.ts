@@ -33,8 +33,8 @@ const SOUNDS: Record<SoundName, readonly (readonly [file: string, gain: number])
   draw: [['draw-b1', 0.229], ['draw-b2', 0.234], ['draw-b3', 0.249], ['draw-b4', 0.256]],
   discard: [['discard-b1', 0.378], ['discard-b2', 0.335]],
   lixo: [['lixo-a1', 0.163]],
-  meld: [['meld-b1', 0.256]],
-  add: [['add-a1', 0.201], ['add-a2', 0.187]],
+  meld: [['draw-b1', 0.229], ['draw-b2', 0.234], ['draw-b3', 0.249], ['draw-b4', 0.256]],
+  add: [['draw-b1', 0.229], ['draw-b2', 0.234], ['draw-b3', 0.249], ['draw-b4', 0.256]],
   deal: [['deal-a1', 0.101], ['deal-a2', 0.101]],
   turn: [['turn-a1', 0.754]],
   error: [['error-a1', 0.286]],
@@ -46,7 +46,7 @@ const SOUNDS: Record<SoundName, readonly (readonly [file: string, gain: number])
   canastraSuja: [['canastraSuja-a1', 0.279]],
   bater: [['bater-a1', 0.259]],
 };
-const VARIED = new Set<SoundName>(['draw', 'discard', 'add', 'select', 'deselect']);
+const VARIED = new Set<SoundName>(['draw', 'discard', 'meld', 'add', 'select', 'deselect']);
 
 const urls = import.meta.glob<string>('./sons/*.mp3', { eager: true, query: '?url', import: 'default' });
 const files = new Map(Object.entries(urls).map(([path, url]) => [path.slice('./sons/'.length, -'.mp3'.length), fetch(url).then((response) => (response.ok ? response.arrayBuffer() : null)).catch(() => null)]));
