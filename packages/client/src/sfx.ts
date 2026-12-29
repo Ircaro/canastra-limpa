@@ -1,9 +1,12 @@
 export type SoundName = 'select' | 'deselect' | 'draw' | 'discard' | 'meld' | 'add' | 'morto' | 'bater' | 'turn' | 'error' | 'deal' | 'lixo' | 'canastraLimpa' | 'canastraSuja' | 'mortoVoa' | 'mortoMonte' | 'brilho';
 
 const KEY = 'canastra-limpa:som';
+const LATE_MS = 900;
 
 let context: AudioContext | null = null;
 let master: GainNode | null = null;
+let decoded: Promise<void> = Promise.resolve();
+let loaded = false;
 let enabled = load();
 
 function load(): boolean {
@@ -23,7 +26,7 @@ function ensure(): AudioContext | null {
   master.gain.value = 0.7;
   const compressor = context.createDynamicsCompressor();
   master.connect(compressor).connect(context.destination);
-  void decodeAll(context);
+  decoded = decodeAll(context);
   return context;
 }
 
@@ -57,8 +60,14 @@ async function decodeAll(audio: AudioContext): Promise<void> {
   await Promise.all([...files].map(async ([name, file]) => {
     const bytes = await file;
     if (!bytes) return;
-    audio.decodeAudioData(bytes, (buffer) => buffers.set(name, buffer), () => undefined);
+    await new Promise<void>((done) => {
+      void audio.decodeAudioData(bytes, (buffer) => {
+        buffers.set(name, buffer);
+        done();
+      }, () => done());
+    });
   }));
+  loaded = true;
 }
 
 function playTake(audio: AudioContext, name: SoundName): void {
@@ -78,19 +87,26 @@ function playTake(audio: AudioContext, name: SoundName): void {
   source.start();
 }
 
+async function playWhenReady(audio: AudioContext, name: SoundName): Promise<void> {
+  const limit = performance.now() + LATE_MS;
+  await Promise.all([decoded, audio.state === 'running' ? null : audio.resume().catch(() => undefined)]);
+  if (enabled && audio.state === 'running' && performance.now() <= limit) playTake(audio, name);
+}
+
 export const sound = {
   get enabled(): boolean {
     return enabled;
   },
   unlock(): void {
     const audio = ensure();
-    if (audio?.state === 'suspended') void audio.resume();
+    if (audio && audio.state !== 'running') void audio.resume().catch(() => undefined);
   },
   play(name: SoundName): void {
     if (!enabled) return;
     const audio = ensure();
-    if (!audio || audio.state !== 'running') return;
-    playTake(audio, name);
+    if (!audio) return;
+    if (loaded && audio.state === 'running') playTake(audio, name);
+    else void playWhenReady(audio, name);
   },
   toggle(): boolean {
     enabled = !enabled;
@@ -102,3 +118,5 @@ export const sound = {
     return enabled;
   },
 };
+
+for (const gesture of ['pointerdown', 'click', 'keydown']) document.addEventListener(gesture, () => sound.unlock(), { capture: true, passive: true });
