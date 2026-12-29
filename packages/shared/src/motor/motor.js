@@ -283,5 +283,5 @@ function think(g,P,o){
     const w=sampleWorld(g,me,rnd);c.forEach((a,i)=>{const x=clone(w);act(x,a);sum[i]+=rollout(x,P,o.turns||10,me&1)});n++}
   const pi=c.findIndex(x=>same(x,pol)),k=o.prior??8;
   return{n,list:c.map((a,i)=>({a,mean:n?sum[i]/n:0,pol:i===pi,adj:(n?sum[i]/n:0)+(i===pi?k:0)})).sort((a,b)=>b.adj-a.adj)}}
-return{finish,setLam:v=>{LAM=v},cegas,precisa,somaP,pistas,PISTAS,S,R,PT,canLixo,canDisc,build,meldCards,deal,clone,act,score,tryPlay,canBat,hasClean,plays,policy,rankDisc,bestPlay,espera,goOut,drawPick,think,sampleWorld,rng,shuffle,P0,NAMES,stage,without,candidates};
+return{finish,setLam:v=>{LAM=v},cegas,precisa,somaP,pistas,PISTAS,S,R,PT,canLixo,canDisc,build,meldCards,deal,clone,act,score,tryPlay,canBat,hasClean,plays,policy,rankDisc,bestPlay,segura,espera,chega,goOut,drawPick,think,sampleWorld,rng,shuffle,P0,NAMES,stage,without,candidates};
 }

@@ -6,6 +6,8 @@ import { createTable } from '../table';
 import { ESTNOTA, ESTRATEGIAS } from './estrategias.js';
 import { Engine } from '@canastra/shared/src/motor/motor.js';
 import { PESOS } from '@canastra/shared/src/motor/pesos.js';
+import { codigo } from './replay.js';
+import { telaRevisao } from './revisao.js';
 import './treino.css';
 
 const G=Engine(),P={...G.P0,...PESOS},{S,R}=G;
@@ -17,7 +19,8 @@ const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return nu
 let X=null,hist=load(HK)||[],undo=[],an=null,tip=null,timer=0,seq=0,pula=null,pausaAte=0,msg='',mesa=null;
 const PADRAO={meta:2000,vulneravel:true};
 const novo=(pl,st,n=1,regras=X?.regras??PADRAO)=>{const g=G.deal(Math.random,st,regras.vulneravel&&regras.meta?pl:null);return{g,pl,st,n,regras,log:[],acts:0,res:null,dec:[],id:Date.now().toString(36),
-  ini:{h:g.h.map(x=>x.slice()),mortos:g.mortos.map(x=>x.slice()),cava:g.cava.slice()},jog:[]}}; // ini + jog = histórico completo da mão
+  ini:{h:g.h.map(x=>x.slice()),mortos:g.mortos.map(x=>x.slice()),cava:g.cava.slice()},jog:[],pensou:{},ant:X?.res&&X.jog?daMao(X):X?.ant}}; // ini + jog = histórico completo da mão
+const daMao=x=>({ini:x.ini,jog:x.jog,st:x.st,vul:x.g.vul,pensou:x.pensou});
 const sorteia=()=>Math.floor(Math.random()*4);
 const save=()=>store(KEY,X);
 // ---- pensador em segundo plano ----
@@ -102,7 +105,7 @@ function fecha(){ // fim da rodada: soma os pontos uma vez só
   X.res={hand:X.n,batida:g.bat<0?null:g.bat,teams:s.map((q,t)=>{const k=b=>g.m[t].filter(m=>m.b===b).length;return{cartas:q.mesa,canastrasLimpas:k(200),canastrasSujas:k(100),canastroes:k(500),canastroesReais:k(1000),bonusCanastras:q.can,batida:q.bat,mao:q.mao,morto:q.mor,total:q.tot}})};
   X.pl=[X.pl[0]+s[0].tot,X.pl[1]+s[1].tot]}
 function aplica(p,a){
-  const g=X.g;if(X.jog)X.jog.push(p+(a.k==='ver'?'v':a.k==='cava'?'m':a.k==='lixo'?'l':a.k==='desc'?'d'+a.c:'j'+a.i+':'+a.c.join('.')));const cego=g.ph===2,n0=g.mortos.length,lx=g.lixo.slice(),k0=X.acts,mi=g.min.slice(),ev=G.act(g,a);
+  const g=X.g;if(X.jog)X.jog.push(p+codigo(a));const cego=g.ph===2,n0=g.mortos.length,lx=g.lixo.slice(),k0=X.acts,mi=g.min.slice(),ev=G.act(g,a);
   if(a.k==='ver'){msg=p?msg:'Você olhou o morto. Baixe jogos ou descarte.';return ev}
   if(a.k==='cava')nota({seat:p,type:'comprar'});else if(a.k==='lixo')nota({seat:p,type:'pegarLixo',count:lx.length});
   else if(a.k==='desc'){if(g.min[p&1]>mi[p&1])nota({seat:p,type:'vulneravel',minimo:g.min[p&1]});nota({seat:p,type:'descartar',card:carta(a.c)})}
@@ -172,14 +175,15 @@ function anda(){
   const p=g.turn,ini=Math.max(performance.now(),pausaAte);
   pensaBot(G.clone(g),{worlds:900,ms:900,max:5}).then(r=>{if(my!==seq)return;
     const k=r.list[0].a.k,ate=k==='ver'?0:ini+(k==='desc'?PAUSA.desc:k==='jogo'?PAUSA.jogo:PAUSA.compra);
-    const faz=()=>{if(my!==seq)return;clearTimeout(timer);pula=null;aplica(p,r.list[0].a);muda()};
+    const faz=()=>{if(my!==seq)return;clearTimeout(timer);pula=null;if(X.jog&&r.list.length>1)(X.pensou??={})[X.jog.length]=r.list.map(q=>[codigo(q.a),Math.round(q.adj)]);aplica(p,r.list[0].a);muda()};
     pula=()=>{if(performance.now()>=pausaAte)faz()};timer=setTimeout(faz,Math.max(0,ate-performance.now()))})}
 function registra(){const x=X;if(!x.res||hist.some(h=>h.id===x.id))return;
   const rec={id:x.id,quando:new Date().toISOString(),nos:x.res.teams[0].total,eles:x.res.teams[1].total,dec:x.dec.map(d=>({...d})),...(x.jog?{st:x.st,vul:x.g.vul,placar:x.pl.slice(),bat:x.g.bat,ini:JSON.stringify(x.ini),jog:x.jog.join(' ')}:{})};hist.push(rec);hist=hist.slice(-120);store(HK,hist)}
 function licao(){const er=X.dec.filter(d=>d.tag&&!d.dica).sort((a,b)=>b.perda-a.perda).slice(0,3);
-  return el('div','rules',el('section','',el('h3','','O que mais custou nesta mão'),er.length?el('ul','',...er.map(d=>el('li','',`Vez ${d.t}: você fez "${d.fez}". "${d.era}" rendia cerca de ${d.perda} pontos a mais.`))):el('p','muted','Nenhum erro grande nas jogadas que você fez sem dica.')))}
+  return el('div','rules',X.ini&&X.jog?el('div','actions',button('Ver o jogo dos bots','button secondary',()=>revisa(daMao(X)))):null,el('section','',el('h3','','O que mais custou nesta mão'),er.length?el('ul','',...er.map(d=>el('li','',`Vez ${d.t}: você fez "${d.fez}". "${d.era}" rendia cerca de ${d.perda} pontos a mais.`))):el('p','muted','Nenhum erro grande nas jogadas que você fez sem dica.')))}
 // ---- menu: meu jogo, estratégias e regras ----
 let fundo=null;const fechaMenu=()=>{fundo?.remove();fundo=null};
+function revisa(mao){fechaMenu();fundo=telaRevisao({G,P,nomes:NM,mao,fecha:fechaMenu});document.body.append(fundo)}
 function menu(qual){
   fechaMenu();const corpo=el('div','rules'),sec=(h,...c)=>el('section','',h?el('h3','',h):null,...c);
   if(qual==='Meu jogo'){
@@ -187,6 +191,7 @@ function menu(qual){
     const L=Object.entries(by).sort((a,b)=>b[1].p-a[1].p).slice(0,4),mx=L.length?L[0][1].p:1,ok=ds.length?Math.round(100*ds.filter(d=>!d.tag).length/ds.length):0,w=hist.filter(h=>h.nos>h.eles).length;
     corpo.append(el('p','',ds.length?`${hist.length} ${hist.length===1?'mão completa':'mãos completas'}, ${w} ${w===1?'vencida':'vencidas'}. Em ${ok}% das jogadas sem dica você escolheu a melhor opção ou algo muito perto dela.`:'Jogue algumas mãos sem pedir dica. Seus padrões aparecem aqui.'));
     if(L.length){corpo.append(sec('Onde você mais perde pontos',...L.map(([k,b])=>{const u=el('u');u.style.width=Math.max(6,100*b.p/mx)+'%';return el('div','treino-barra',el('span','',TG[k][1]),el('b','',b.n+'x'),el('i','',u))})),sec('Treine isto primeiro',el('p','',TG[L[0][0]][2]+(hist.length<5?' Ainda são poucas mãos: o padrão fica mais confiável depois de umas 5.':''))))}
+    if(X.ant)corpo.append(sec('Última mão',el('div','actions',button('Ver o jogo dos bots','button secondary',()=>revisa(X.ant)))));
   }else if(qual==='Estratégias'){const E=ESTRATEGIAS;corpo.append(el('p','muted','Toque numa linha para abrir.'));
     for(const g of ['Comprar','Baixar e duque','Descartar','Morto e batida','Como os bots pensam'])corpo.append(sec(g,...E.filter(e=>e.g===g).map(e=>el('details','treino-est',el('summary','',e.t),el('p','',e.p),e.n?el('p','treino-num',e.n):null))));corpo.append(el('p','muted',ESTNOTA))}
   else{corpo.append(el('ul','',...regrasDe(X.regras).map(x=>el('li','',x))));let certeza=false;const z=button('Recomeçar a partida','button secondary',()=>{if(!certeza){certeza=true;z.textContent='Toque de novo para zerar o placar';return}fechaMenu();comeca(novo([0,0],sorteia()))});corpo.append(el('div','actions',z))}
