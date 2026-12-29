@@ -21,6 +21,7 @@ const MAX_VANISH = 14;
 const SNAP_PX = 8;
 const SEAT_CARD_PX = 22;
 const DURATION = 460;
+const DRAW_DURATION = 680;
 const EASING = 'cubic-bezier(0.25, 0.8, 0.25, 1)';
 const FACE_DOWN_SOURCES = ['monte', 'mortos'];
 const MELD_STEP_MS = 170;
@@ -36,8 +37,13 @@ function reducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+function stackCards(stack: HTMLElement): HTMLElement[] {
+  return [...stack.querySelectorAll<HTMLElement>('.card, .revealed-card')].filter((card) => !card.hidden && card.parentElement === stack);
+}
+
 function anchorRect(element: HTMLElement): DOMRect {
-  const rect = element.classList.contains('backs') && element.lastElementChild ? element.lastElementChild.getBoundingClientRect() : element.getBoundingClientRect();
+  const last = element.classList.contains('backs') ? stackCards(element).pop() : (element.querySelector<HTMLElement>('.stack > .card, .lixo-cards > .card:last-child, :scope > .card') ?? undefined);
+  const rect = (last ?? element).getBoundingClientRect();
   if (rect.width > 0) return rect;
   return seatSpot(element);
 }
@@ -132,7 +138,7 @@ function arc(dx: number, dy: number): string {
   return `${dx * 0.45}px ${dy * 0.45 - lift}px`;
 }
 
-function flyFrom(element: HTMLElement, from: DOMRect, to: DOMRect, delay: number, faceDown: boolean, oneByOne = false): void {
+function flyFrom(element: HTMLElement, from: DOMRect, to: DOMRect, delay: number, faceDown: boolean, oneByOne = false, drawn = false): void {
   const move = travel(from, to);
   if (Math.abs(move.dx) < SNAP_PX && Math.abs(move.dy) < SNAP_PX && Math.abs(move.scale - 1) < 0.02) return;
   const id = element.dataset.id as string;
@@ -145,17 +151,19 @@ function flyFrom(element: HTMLElement, from: DOMRect, to: DOMRect, delay: number
   }
   if (!faceDown) inner.classList.add('shown');
   element.style.opacity = '0';
-  const animation = wrapper.animate(
-    [
-      { translate: `${move.dx}px ${move.dy}px`, scale: String(move.scale), rotate: move.rotate },
-      { translate: arc(move.dx, move.dy), scale: String((move.scale + 1) / 2 + 0.06), rotate: '0deg', offset: 0.55 },
-      { translate: '0px 0px', scale: '1', rotate: '0deg' },
-    ],
-    { duration: DURATION, delay, easing: EASING, fill: 'backwards' },
-  );
+  const duration = drawn ? DRAW_DURATION : DURATION;
+  const start = { translate: `${move.dx}px ${move.dy}px`, scale: String(move.scale), rotate: move.rotate };
+  const end = { translate: '0px 0px', scale: '1', rotate: '0deg' };
+  const middle = drawn
+    ? [
+        { translate: arc(move.dx, move.dy), scale: String((move.scale + 1) / 2 + 0.2), rotate: move.dx < 0 ? '5deg' : '-5deg', offset: 0.45 },
+        { translate: '0px -12px', scale: '1.08', rotate: '0deg', offset: 0.82 },
+      ]
+    : [{ translate: arc(move.dx, move.dy), scale: String((move.scale + 1) / 2 + 0.06), rotate: '0deg', offset: 0.55 }];
+  const animation = wrapper.animate([start, ...middle, end], { duration, delay, easing: EASING, fill: 'backwards' });
   if (faceDown) {
-    inner.animate([{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(180deg)', offset: 0.25 }, { transform: 'rotateY(0deg)' }], {
-      duration: DURATION,
+    inner.animate([{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(180deg)', offset: 0.25 }, { transform: 'rotateY(0deg)', offset: drawn ? 0.75 : 1 }, { transform: 'rotateY(0deg)' }], {
+      duration,
       delay,
       easing: 'ease-in-out',
       fill: 'both',
@@ -166,16 +174,28 @@ function flyFrom(element: HTMLElement, from: DOMRect, to: DOMRect, delay: number
     element.style.opacity = '';
     if (flying.get(id)?.clone === wrapper) flying.delete(id);
   };
-  animation.onfinish = done;
+  animation.onfinish = () => {
+    done();
+    if (drawn) element.animate([{ boxShadow: '0 0 0 3px #f2c14e, 0 0 18px 4px rgba(242, 193, 78, 0.8)' }, { boxShadow: '0 0 0 0 rgba(242, 193, 78, 0), 0 0 0 0 rgba(242, 193, 78, 0)' }], { duration: 650, easing: 'ease-out' });
+  };
   animation.oncancel = done;
   flying.set(id, { clone: wrapper, animation });
 }
 
-function toHand(from: DOMRect, target: HTMLElement, front: HTMLElement | null, delay: number): void {
+function land(target: HTMLElement): void {
+  const stack = target.closest<HTMLElement>('.backs');
+  if (!stack) return;
+  stack.animate([{ scale: '1' }, { scale: '1.12' }, { scale: '1' }], { duration: 240, easing: 'ease-out' });
+  stack.querySelector('.pile-badge')?.animate([{ scale: '1' }, { scale: '1.4' }, { scale: '1' }], { duration: 320, easing: 'ease-out' });
+}
+
+function toHand(from: DOMRect, target: HTMLElement, front: HTMLElement | null, delay: number, duration = DURATION + 60): void {
   let to = target.getBoundingClientRect();
   if (to.width === 0) to = seatSpot(target);
   const lying = landscape(to);
-  const start = new DOMRect(centerOf(from).x - from.width / 2, centerOf(from).y - from.height / 2, from.width, from.height);
+  const width = portraitWidth(from);
+  const height = landscape(from) ? from.width : from.height;
+  const start = new DOMRect(centerOf(from).x - width / 2, centerOf(from).y - height / 2, width, height);
   const { wrapper, inner } = flipper(front, start);
   if (front) inner.classList.add('shown');
   const a = centerOf(start);
@@ -185,14 +205,14 @@ function toHand(from: DOMRect, target: HTMLElement, front: HTMLElement | null, d
   const animation = wrapper.animate(
     [
       { translate: '0px 0px', scale: '1', rotate: '0deg' },
-      { translate: arc(b.x - a.x, b.y - a.y), scale: String((1 + endScale) / 2), rotate: lying ? '45deg' : '0deg', offset: 0.5 },
+      { translate: arc(b.x - a.x, b.y - a.y), scale: '1.04', rotate: lying ? '45deg' : '0deg', offset: 0.6 },
       { translate: `${b.x - a.x}px ${b.y - a.y}px`, scale: String(endScale), rotate: lying ? '90deg' : '0deg' },
     ],
-    { duration: DURATION + 60, delay, easing: EASING, fill: 'backwards' },
+    { duration, delay, easing: EASING, fill: 'backwards' },
   );
   if (front) {
     inner.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(180deg)', offset: 0.6 }, { transform: 'rotateY(180deg)' }], {
-      duration: DURATION + 60,
+      duration,
       delay,
       easing: 'ease-in-out',
       fill: 'both',
@@ -202,14 +222,17 @@ function toHand(from: DOMRect, target: HTMLElement, front: HTMLElement | null, d
     wrapper.remove();
     target.style.opacity = '';
   };
-  animation.onfinish = done;
+  animation.onfinish = () => {
+    done();
+    land(target);
+  };
   animation.oncancel = done;
 }
 
 function handSlots(root: HTMLElement, anchor: string, count: number): HTMLElement[] {
   const backs = root.querySelector<HTMLElement>(`[data-anchor="${anchor}"]`);
   if (!backs) return [];
-  const cards = [...backs.children] as HTMLElement[];
+  const cards = stackCards(backs);
   return cards.slice(Math.max(0, cards.length - count));
 }
 
@@ -219,7 +242,7 @@ function launchFlights(root: HTMLElement, before: Snapshot, flights: readonly Fl
     if (!from) continue;
     const origin = root.querySelector<HTMLElement>(`[data-anchor="${flight.from}"] .card`)?.getBoundingClientRect() ?? from;
     const slots = handSlots(root, flight.to, flight.count);
-    slots.forEach((slot, i) => toHand(origin, slot, null, i * 70));
+    slots.forEach((slot, i) => toHand(origin, slot, null, i * 70, DRAW_DURATION));
   }
 }
 
@@ -254,7 +277,7 @@ export function play(root: HTMLElement, before: Snapshot, plan: MotionPlan, vani
       laid++;
       continue;
     }
-    flyFrom(element, from, to, plan.stagger ? fresh * 40 : fresh * 60, faceDown);
+    flyFrom(element, from, to, plan.stagger ? fresh * 40 : fresh * 60, faceDown, false, !plan.stagger && anchor === 'monte');
     fresh++;
   }
   if (!plan.vanishTarget) return;

@@ -44,6 +44,11 @@ function sortValue(card: Card): number {
   return card.rank === 1 ? 14 : card.rank;
 }
 
+export function insertCards(order: readonly number[], ids: readonly number[], index: number): number[] {
+  const rest = order.filter((id) => !ids.includes(id));
+  return [...rest.slice(0, index), ...ids, ...rest.slice(index)];
+}
+
 export function sortHand(cards: readonly Card[], mode: SortMode): Card[] {
   return [...cards].sort((a, b) => {
     const jokerA = isJoker(a);

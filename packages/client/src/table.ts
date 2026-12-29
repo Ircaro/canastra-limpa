@@ -1,6 +1,6 @@
-import { isVulnerable, needsOpening, openingPoints, metaLabel, CANASTRA_BONUS, CANASTRA_SIZE, arrangeSequence, canastraKind, cardPoints, extendMeld, isWild, type CanastraKind, tablePoints, teamOf, type Action, type Card, type HandResult, type LastAction, type Meld, type PlayerView, type Suit } from '@canastra/shared';
+import { isVulnerable, lockedByLixo, needsOpening, openingPoints, metaLabel, CANASTRA_BONUS, CANASTRA_SIZE, arrangeSequence, canastraKind, cardPoints, extendMeld, isWild, type CanastraKind, tablePoints, teamOf, type Action, type Card, type HandResult, type LastAction, type Meld, type PlayerView, type Suit } from '@canastra/shared';
 import { play, snapshot, stopAnimations } from './animate';
-import { SUIT_ORDER, cardBack, cardElement, sortHand, type SortMode } from './cards';
+import { SUIT_ORDER, cardBack, cardElement, insertCards, sortHand, type SortMode } from './cards';
 import { button, el } from './dom';
 import type { SandboxCard, TableController } from './local';
 import { pingBadge } from './ping';
@@ -72,6 +72,12 @@ const ACTION_SOUNDS: Partial<Record<LastAction['type'], SoundName>> = {
 const EVENT_MS = 2100;
 const NARROW_PX = 760;
 const MIN_VISIBLE = 0.5;
+const HAND_DROP_MARGIN = 12;
+const SIDE_STACK_MAX = 86;
+const SIDE_STACK_MIN = 30;
+const SIDE_CARD = 18;
+const SIDE_STEP_MIN = 2;
+const LIXO_GAP = 14;
 const LONG_MELD = 4;
 const SCROLL_KEEP = ['.felt', '.melds.theirs', '.melds.ours'];
 const phoneQuery = window.matchMedia('(max-width: 760px) and (orientation: portrait)');
@@ -305,7 +311,7 @@ export function createTable(controller: TableController, options: TableOptions):
       ? revealedCards(shown)
       : peek
         ? revealedCards(sortHand(peek, sortMode), true)
-        : el('div', 'backs', ...Array.from({ length: count }, () => cardBack('mini')));
+        : el('div', 'backs', ...Array.from({ length: count }, () => cardBack('mini')), el('span', 'pile-badge', String(count)));
     if (!shown) backs.style.setProperty('--count', String(Math.max(1, count)));
     if (!shown) backs.dataset.anchor = `hand-${seat}`;
     const lost = shown ? shown.reduce((sum, card) => sum + cardPoints(card), 0) : 0;
@@ -468,6 +474,72 @@ export function createTable(controller: TableController, options: TableOptions):
     return el('section', 'center', monte, lixo, mortos);
   }
 
+  let manualOrder: number[] | null = null;
+  let manualHand = -1;
+  let dropOrigins: Map<string, DOMRect> | null = null;
+
+  function handOrder(view: PlayerView): Card[] {
+    if (manualHand !== view.handNumber) {
+      manualHand = view.handNumber;
+      manualOrder = null;
+    }
+    const sorted = sortHand(view.hand, sortMode);
+    if (!manualOrder) return sorted;
+    const placed = insertCards(manualOrder, sorted.filter((card) => !manualOrder?.includes(card.id)).map((card) => card.id), manualOrder.length);
+    manualOrder = placed;
+    return [...sorted].sort((a, b) => placed.indexOf(a.id) - placed.indexOf(b.id));
+  }
+
+  function handSpot(x: number, y: number, ids: readonly number[]): { index: number; left: number; top: number; height: number } | null {
+    const hand = root.querySelector<HTMLElement>('.hand');
+    const area = hand?.getBoundingClientRect();
+    if (!hand || !area || x < area.left || x > area.right || y < area.top || y > area.bottom + HAND_DROP_MARGIN) return null;
+    const cards = [...hand.querySelectorAll<HTMLElement>('.card[data-id]')].map((element) => ({ id: Number(element.dataset.id), rect: element.getBoundingClientRect() }));
+    if (cards.length < 2) return null;
+    const tops = cards.map((card) => card.rect.top + card.rect.height / 2);
+    const nearest = tops.reduce((best, middle) => (Math.abs(middle - y) < Math.abs(best - y) ? middle : best));
+    const row = cards.map((card, position) => ({ ...card, position })).filter((card, position) => Math.abs(tops[position] - nearest) < card.rect.height / 2);
+    const step = row.length > 1 ? row[1].rect.left - row[0].rect.left : row[0].rect.width;
+    const next = row.find((card) => x < card.rect.left + Math.min(step, card.rect.width) / 2);
+    const last = row[row.length - 1];
+    const position = next ? next.position : last.position + 1;
+    const index = cards.slice(0, position).filter((card) => !ids.includes(card.id)).length;
+    return { index, left: next ? next.rect.left - 2 : last.rect.right + 1, top: (next ?? last).rect.top, height: last.rect.height };
+  }
+
+  function moveInHand(ids: readonly number[], index: number): void {
+    const shown = handOrder(controller.view()).map((card) => card.id);
+    const moved = shown.filter((id) => ids.includes(id));
+    const order = insertCards(shown, moved, index);
+    if (order.join() === shown.join()) return;
+    manualOrder = order;
+    selection.clear();
+    sound.play('select');
+  }
+
+  function sortButton(): HTMLElement {
+    const element = button('', 'button secondary small sort-hand', () => {
+      manualOrder = null;
+      sound.play('select');
+      render();
+    });
+    element.addEventListener('click', (event) => event.stopPropagation());
+    element.append(el('span', '', '⇅'), el('span', 'sort-label', 'Organizar'));
+    element.title = 'Voltar para a ordem automática';
+    element.setAttribute('aria-label', 'Organizar as cartas automaticamente');
+    return element;
+  }
+
+  function dockTools(view: PlayerView): HTMLElement | null {
+    const top = options.dockTop?.() ?? null;
+    if (!manualOrder || manualHand !== view.handNumber || options.handHidden?.() === true || revealing(view)) return top;
+    if (!top) return el('div', 'hand-tools', sortButton());
+    const first = top.querySelector(':scope > button');
+    if (first) first.before(sortButton());
+    else top.append(sortButton());
+    return top;
+  }
+
   let picked = new Set<number>();
   let pickedSeen = -1;
   let handBefore = new Set<number>();
@@ -491,10 +563,11 @@ export function createTable(controller: TableController, options: TableOptions):
       const back = cardBack();
       back.style.setProperty('--i', String(index));
       return back;
-    }) : sortHand(view.hand, sortMode).map((card, index) => {
+    }) : handOrder(view).map((card, index) => {
       const element = cardElement(card, { selected: selection.has(card.id) });
       element.style.setProperty('--i', String(index));
-      if (!showing && picked.has(card.id)) element.classList.add('picked', ...(card.id === view.lixoTop ? ['locked'] : []));
+      if (!showing && picked.has(card.id)) element.classList.add('picked');
+      if (!showing && playing(view) && lockedByLixo(view, card)) element.classList.add('picked', 'locked');
       if (!showing && options.tipIds?.().includes(card.id)) element.classList.add('dica');
       if (showing) element.append(el('span', 'deduct', `-${cardPoints(card)}`));
       element.tabIndex = 0;
@@ -635,11 +708,29 @@ export function createTable(controller: TableController, options: TableOptions):
     }, start - performance.now());
   }
 
+  function seatSpots(target: string, count: number): DOMRect[] {
+    const backs = root.querySelector<HTMLElement>(`.backs[data-anchor="${target}"]`);
+    if (!backs) return [];
+    const drawn = backs.querySelectorAll('.card').length;
+    const extra = Array.from({ length: Math.max(0, count - drawn) }, () => cardBack('mini'));
+    const previous = backs.style.getPropertyValue('--count');
+    backs.prepend(...extra);
+    backs.style.setProperty('--count', String(Math.max(count, drawn, 1)));
+    fitSeats();
+    const spots = [...backs.querySelectorAll<HTMLElement>('.card')].map((card) => card.getBoundingClientRect()).filter((rect) => rect.width > 0);
+    for (const card of extra) card.remove();
+    backs.style.setProperty('--count', previous);
+    fitSeats();
+    return spots;
+  }
+
   function landingSpots(target: string, count: number): DOMRect[] {
     if (target === 'hand') {
       const cards = [...root.querySelectorAll<HTMLElement>('.hand .card')].map((card) => card.getBoundingClientRect());
       if (cards.length > 0) return cards;
     }
+    const seated = seatSpots(target, count);
+    if (seated.length > 0) return seated;
     const own = anchorRect(target);
     const area = own && own.width >= 12 ? own : anchorRect(target.replace('hand-', 'seat-')) ?? own;
     if (!area) return [];
@@ -663,18 +754,22 @@ export function createTable(controller: TableController, options: TableOptions):
     const from = center(origin);
     const flying = spots.map((spot, i) => {
       const card = cardBack('morto-card');
-      Object.assign(card.style, { left: `${spot.left}px`, top: `${spot.top}px`, width: `${spot.width}px`, height: `${spot.height}px` });
-      card.style.setProperty('--card-w', `${spot.width}px`);
+      const lying = spot.width > spot.height * 1.1;
+      const width = lying ? spot.height : spot.width;
+      const height = lying ? spot.width : spot.height;
+      const turn = lying ? 90 : 0;
+      Object.assign(card.style, { left: `${spot.left + (spot.width - width) / 2}px`, top: `${spot.top + (spot.height - height) / 2}px`, width: `${width}px`, height: `${height}px`, transform: `rotate(${turn}deg)` });
+      card.style.setProperty('--card-w', `${width}px`);
       document.body.append(card);
       const to = center(spot);
-      const scale = origin.width / Math.max(1, spot.width);
+      const scale = origin.width / Math.max(1, width);
       const tilt = (i - (spots.length - 1) / 2) * 3;
       const lift = Math.min(90, Math.hypot(from.x - to.x, from.y - to.y) * 0.18);
       const animation = card.animate(
         [
           { transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${scale}) rotate(${tilt}deg)` },
-          { transform: `translate(${(from.x - to.x) * 0.45}px, ${(from.y - to.y) * 0.45 - lift}px) scale(${(scale + 1) / 2}) rotate(${tilt / 2}deg)`, offset: 0.5 },
-          { transform: 'translate(0px, 0px) scale(1) rotate(0deg)' },
+          { transform: `translate(${(from.x - to.x) * 0.45}px, ${(from.y - to.y) * 0.45 - lift}px) scale(${(scale + 1) / 2}) rotate(${tilt / 2 + turn / 2}deg)`, offset: 0.5 },
+          { transform: `translate(0px, 0px) scale(1) rotate(${turn}deg)` },
         ],
         { duration: SPREAD_CARD_MS, delay: i * SPREAD_STAGGER_MS, easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)', fill: 'backwards' },
       );
@@ -1137,7 +1232,7 @@ export function createTable(controller: TableController, options: TableOptions):
 
   let suppressClick = false;
   let press: { card: Card; x: number; y: number; pointer: number } | null = null;
-  let drag: { ids: number[]; ghost: HTMLElement } | null = null;
+  let drag: { ids: number[]; ghost: HTMLElement; mark: HTMLElement } | null = null;
 
   function dropTargets(ids: number[]): void {
     const view = controller.view();
@@ -1172,19 +1267,25 @@ export function createTable(controller: TableController, options: TableOptions):
       if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 8) return;
       const ids = selection.has(press.card.id) ? [...selection] : [press.card.id];
       const ghost = el('div', 'drag-ghost', ...cardsOf(controller.view(), ids).map((card) => cardElement(card)));
-      document.body.append(ghost);
-      drag = { ids, ghost };
+      const mark = el('div', 'insert-mark');
+      mark.hidden = true;
+      document.body.append(ghost, mark);
+      drag = { ids, ghost, mark };
       root.classList.add('dragging');
       for (const id of ids) root.querySelector(`.hand .card[data-id="${id}"]`)?.classList.add('lifted');
       dropTargets(ids);
     }
     drag.ghost.style.translate = `${event.clientX}px ${event.clientY}px`;
+    const spot = handSpot(event.clientX, event.clientY, drag.ids);
+    drag.mark.hidden = spot === null;
+    if (spot) Object.assign(drag.mark.style, { left: `${spot.left}px`, top: `${spot.top - 12}px`, height: `${spot.height + 18}px` });
   }
 
   function endDrag(): void {
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointercancel', endDrag);
     drag?.ghost.remove();
+    drag?.mark.remove();
     drag = null;
     press = null;
     root.classList.remove('dragging');
@@ -1197,6 +1298,8 @@ export function createTable(controller: TableController, options: TableOptions):
       endDrag();
       return;
     }
+    const spot = handSpot(event.clientX, event.clientY, current.ids);
+    const origins = new Map([...current.ghost.querySelectorAll<HTMLElement>('.card[data-id]')].map((card) => [card.dataset.id as string, card.getBoundingClientRect()]));
     current.ghost.style.display = 'none';
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-drop]');
     const kind = target && root.contains(target) ? target.dataset.drop : undefined;
@@ -1204,7 +1307,10 @@ export function createTable(controller: TableController, options: TableOptions):
     setTimeout(() => (suppressClick = false), 0);
     endDrag();
     if (!kind) {
+      if (spot) moveInHand(current.ids, spot.index);
+      dropOrigins = origins;
       render();
+      dropOrigins = null;
       return;
     }
     if (kind === 'lixo') descartar(current.ids);
@@ -1393,6 +1499,25 @@ export function createTable(controller: TableController, options: TableOptions):
     handLayout = { rows, style: hand.style.cssText };
   }
 
+  function fitSeats(): void {
+    const felt = root.querySelector<HTMLElement>('.felt');
+    felt?.style.removeProperty('--seat-lift');
+    const monte = felt?.querySelector<HTMLElement>('.pile[data-anchor="monte"]')?.getBoundingClientRect();
+    const backs = felt?.querySelector<HTMLElement>('.seat-left .backs')?.getBoundingClientRect();
+    if (!felt || !phoneQuery.matches || !monte || !backs) return;
+    const lixoTop = monte.top - monte.height - LIXO_GAP;
+    const free = lixoTop - backs.top - LIXO_GAP;
+    const room = Math.min(SIDE_STACK_MAX, Math.max(SIDE_STACK_MIN, free));
+    felt.style.setProperty('--stack-max', `${room}px`);
+    for (const stack of felt.querySelectorAll<HTMLElement>('.seat-left .backs, .seat-right .backs')) {
+      const cards = [...stack.querySelectorAll<HTMLElement>('.card')];
+      const drawn = Math.min(cards.length, Math.floor((room - SIDE_CARD) / SIDE_STEP_MIN) + 1);
+      cards.forEach((card, index) => { card.hidden = index >= drawn; });
+      stack.style.setProperty('--count', String(Math.max(1, drawn)));
+    }
+    if (free < SIDE_STACK_MIN) felt.style.setProperty('--seat-lift', `${SIDE_STACK_MIN - free}px`);
+  }
+
   let lastLogKey = '';
   let lastHandNumber = 0;
   let mounted = false;
@@ -1464,6 +1589,7 @@ export function createTable(controller: TableController, options: TableOptions):
     for (const id of [...selection]) if (!valid.has(id)) selection.delete(id);
     if (view.phase !== 'comprar') choosingMeld = false;
     const before = mounted ? snapshot(root) : null;
+    if (before && dropOrigins) for (const [id, rect] of dropOrigins) before.cards.set(id, rect);
     const previousCards = new Map<string, HTMLElement>();
     for (const element of root.querySelectorAll<HTMLElement>('.card[data-id]')) previousCards.set(element.dataset.id as string, element);
     const positions = view.seats === 4 ? ['bottom', 'left', 'top', 'right'] : ['bottom', 'top'];
@@ -1479,11 +1605,12 @@ export function createTable(controller: TableController, options: TableOptions):
       : el(
           'div',
           `dock${myTurn(view) ? ' active' : ''}${canTakeLixo(view) ? ' take-lixo' : ''}${performance.now() < mortoArrivingUntil ? ' morto-arriving' : ''}`,
-          options.dockTop?.() ?? null,
+          dockTools(view),
           handElement(view),
         );
     if (controller.turnTimer !== undefined && !watching) dock.prepend(myTurn(view) && controller.turnTimer ? timerBar(controller.turnTimer) : el('div', 'turn-bar idle'));
     dock.addEventListener('click', (event) => {
+      if (suppressClick) return;
       const current = controller.view();
       if (!canTakeLixo(current)) return;
       if (current.rules.lixo === 'fechado' && (event.target as HTMLElement).closest('.card')) return;
@@ -1504,6 +1631,7 @@ export function createTable(controller: TableController, options: TableOptions):
     });
     fitHand();
     fitMelds();
+    fitSeats();
     const plan = motionPlan(view);
     watchPenalty(view);
     if (!motion) stopAnimations();
@@ -1530,6 +1658,7 @@ export function createTable(controller: TableController, options: TableOptions):
   const observer = new ResizeObserver(() => {
     fitHand();
     fitMelds();
+    fitSeats();
   });
   observer.observe(root);
   controller.subscribe(render);

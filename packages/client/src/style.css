@@ -1668,6 +1668,10 @@ body {
   margin: 0 0 6px 6px;
 }
 
+.pile[data-anchor='lixo'] > .card.empty {
+  margin: 0 0 6px 6px;
+}
+
 .lixo-cards {
   position: absolute;
   inset: 0;
@@ -1778,6 +1782,32 @@ body {
   z-index: 50;
   rotate: -4deg;
   filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.45));
+}
+
+.insert-mark {
+  position: fixed;
+  width: 4px;
+  margin-left: -1px;
+  border-radius: 4px;
+  background: var(--gold);
+  box-shadow: 0 0 10px rgba(242, 193, 78, 0.9);
+  pointer-events: none;
+  z-index: 51;
+}
+
+.hand-tools {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.sort-hand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.table.phone .treino-faixa .sort-label {
+  display: none;
 }
 
 .drag-ghost .card + .card {
@@ -2608,6 +2638,12 @@ body {
 }
 
 @media (min-width: 761px) and (min-height: 521px) {
+  .center .pile-count {
+    min-width: 66px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
   .melds {
     --meld-w: calc(min(var(--card-w) * 0.9, 6.4dvh) * var(--meld-scale, 1));
   }
@@ -2691,7 +2727,7 @@ body {
 
 .table.phone .seat-left {
   left: 3px;
-  top: 30%;
+  top: max(6px, 30% - var(--seat-lift, 0px));
 }
 
 .table.phone .seat-right {
@@ -2793,8 +2829,14 @@ body {
 .table.phone .seat .backs {
   display: flex !important;
   justify-content: center;
+  position: relative;
   pointer-events: none;
   --card-w: 18px;
+  --spread: calc((86px - var(--card-w)) / max(1, var(--count, 1) - 1));
+}
+
+.table.phone .seat:not(.revealing) .avatar-count {
+  display: none;
 }
 
 .table.phone .seat-left .backs,
@@ -2802,6 +2844,7 @@ body {
   flex-direction: column;
   align-items: center;
   margin-top: 4px;
+  --spread: calc((var(--stack-max, 86px) - var(--card-w)) / max(1, var(--count, 1) - 1));
 }
 
 .table.phone .seat-left .backs .card,
@@ -2813,7 +2856,7 @@ body {
 .table.phone .seat-left .backs .card + .card,
 .table.phone .seat-right .backs .card + .card {
   margin-left: 0;
-  margin-top: calc(var(--card-w) * -0.62);
+  margin-top: calc(min(var(--card-w) * 0.38, var(--spread)) - var(--card-w));
 }
 
 .table.phone .seat-top {
@@ -2840,7 +2883,7 @@ body {
 }
 
 .table.phone .seat-top .backs .card + .card {
-  margin-left: calc(var(--card-w) * -0.68);
+  margin-left: calc(min(var(--card-w) * 0.32, var(--spread)) - var(--card-w));
 }
 
 .table.phone .seat .turn-bar {
@@ -2916,6 +2959,10 @@ body {
   color: #fff;
   background: #157a45;
   border: 2px solid #0b3d27;
+}
+
+.table.phone .pile[data-anchor='lixo'] > .card.empty {
+  margin: 0;
 }
 
 .table.phone .lixo-wrap {
