@@ -50,6 +50,23 @@ describe('estratégia do bot com os jogos da dupla', () => {
     for (const carta of [c(0, 6), c(0, 7), c(0, 8)]) expect(descartes).not.toContain(carta);
   });
 
+  it('com 3-4-5 na mesa e 7-8-9 na mão, espera o 6 em vez de baixar outro jogo', () => {
+    const jogo = [c(3, 3), c(3, 4), c(3, 5)];
+    const sequencia = [c(3, 7), c(3, 8), c(3, 9)];
+    const outras = [c(0, 13), c(1, 4), c(2, 9), c(0, 6)];
+    const baixa = (a: any) => a.k === 'jogo' && a.i < 0;
+    const semDuque = mesa([jogo], [...sequencia, ...outras]);
+    const jogada = G.policy(semDuque, P);
+    expect(jogada.k).toBe('desc');
+    expect(sequencia).not.toContain(jogada.c);
+    const correndo = mesa([jogo], [...sequencia, ...outras, c(0, 2)]);
+    expect(baixa(G.policy(correndo, P))).toBe(true);
+    correndo.took[0] = 1;
+    expect(baixa(G.policy(correndo, P))).toBe(false);
+    const comSeis = mesa([jogo], [...sequencia, c(3, 6), ...outras]);
+    expect(G.completa(comSeis, G.policy(comSeis, P), P).c).toHaveLength(4);
+  });
+
   it('guarda o 8 quando o jogo da dupla vai do 10 ao Ás', () => {
     const jogo = [10, 11, 12, 13, 1].map((valor) => c(1, valor));
     const mao = [c(1, 8), ...soltas];

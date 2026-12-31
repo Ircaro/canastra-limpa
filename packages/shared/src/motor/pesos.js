@@ -30,5 +30,6 @@ export const PESOS = {
   "enc": 73.324,
   "novo": 14.702,
   "junta": 4,
+  "calma": 1,
   "liga": 20
 };

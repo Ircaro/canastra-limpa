@@ -183,12 +183,13 @@ function espera(g,a){
     let n=sn[c];for(const o of[(p+1)&3,(p+3)&3])n+=g.known[o].filter(igual).length;
     semCarta*=(1-g.h[q].length/fora)**Math.max(0,2-n)}
   return x.len>=7?semCarta<1:1-semCarta>=.15}
+const calma=(g,P)=>!!P.calma&&(g.took[g.turn&1]>0||g.h[g.turn].length>10||!g.h[g.turn].some(c=>R[c]===2));
 function guarda(g,P){
   const p=g.turn,t=p&1,h=g.h[p];
   if(!P.junta||h.length<5||g.cava.length+11*g.mortos.length<6||precisa(g,t)||proximoBate(g))return null;
-  let r=null,sn=null;
+  let r=null,sn=null;const meio=calma(g,P);
   for(const m of g.m[t]){
-    if(m.w>=0||m.len>P.junta||(m.lo>1&&m.hi<14))continue;
+    if(m.w>=0||m.len>P.junta||(!meio&&m.lo>1&&m.hi<14))continue;
     for(const d of[-1,1]){
       const f=d<0?m.lo-1:m.hi+1;if(f<3||f>12)continue;
       const run=[];for(let r=f+d;r>=3&&r<=14;r+=d){const k=m.s*13+(r===14?1:r)-1,c=h.find(x=>x%52===k);if(c===undefined)break;run.push(c)}
@@ -220,7 +221,8 @@ function bestPlay(g,P){
   if(precisa(g,g.turn&1))return abre(g,P);
   const e=stage(g),base={t:tableV(g.m[g.turn&1],P,e),h:handV(g.h[g.turn],P,e)};let b=null,bv=0;
   const must=g.h[g.turn].length<2&&!g.livre;if(must)bv=-1e9;
-  for(const a of plays(g)){if(!must&&(estraga(g,a)||segura(g,a)||espera(g,a)))continue;a.v=playGain(g,a,P,e,base)+extra(a,P,e);if(a.v>bv){bv=a.v;b=a}}
+  const q=!must&&calma(g,P)?guarda(g,P):null;
+  for(const a of plays(g)){if(q&&presa(a,q))continue;if(!must&&(estraga(g,a)||segura(g,a)||espera(g,a)))continue;a.v=playGain(g,a,P,e,base)+extra(a,P,e);if(a.v>bv){bv=a.v;b=a}}
   return b}
 // Tenta esvaziar a mão inteira (bater) numa sequência de jogadas; devolve a primeira delas
 function goOut(g,P){
