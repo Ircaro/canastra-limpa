@@ -1548,6 +1548,7 @@ export function createTable(controller: TableController, options: TableOptions):
     const hands = [...root.querySelectorAll<HTMLElement>('.seat .revealed:not(.peek)')];
     const isColumn = (hand: HTMLElement) => getComputedStyle(hand).flexDirection === 'column';
     for (const hand of hands) {
+      hand.classList.toggle('stacked', isColumn(hand));
       if (isColumn(hand)) hand.style.setProperty('--step', '8px');
       else hand.style.removeProperty('--step');
     }

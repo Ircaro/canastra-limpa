@@ -3919,10 +3919,6 @@ html {
     margin-left: calc(var(--step, 20px) - var(--card-w));
   }
 
-  .hands-open .seat.revealing .revealed .corner {
-    display: grid;
-  }
-
   .hands-open .hand:empty {
     display: none;
   }
@@ -3939,4 +3935,61 @@ html {
     min-height: 36px;
     padding-block: 5px;
   }
+}
+
+.hands-open .seat .revealed .revealed-card {
+  --strip: min(var(--step, var(--card-w)), var(--card-w));
+}
+
+.hands-open .seat .revealed .revealed-card:last-child {
+  --strip: var(--card-w);
+}
+
+.hands-open .seat .revealed .corner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 0;
+  top: 0;
+  left: 0;
+  width: var(--strip);
+  height: 100%;
+}
+
+.hands-open .seat .revealed .corner b {
+  font-size: min(var(--card-w) * 0.74, var(--strip) * 1.4);
+  line-height: 0.86;
+}
+
+.hands-open .seat .revealed .corner i {
+  margin: 0;
+  font-size: min(var(--card-w) * 0.68, var(--strip) * 1.25);
+  line-height: 0.86;
+}
+
+.hands-open .seat .revealed .corner b.ten {
+  margin-left: -0.08em;
+  scale: 0.8 1;
+}
+
+.hands-open .seat .revealed.stacked .revealed-card:not(:last-child) .corner {
+  flex-direction: row;
+  justify-content: space-between;
+  width: 100%;
+  height: var(--step, 100%);
+  padding: 0 7%;
+}
+
+.hands-open .seat .revealed.stacked .revealed-card:not(:last-child) .corner b {
+  font-size: min(var(--card-w) * 0.7, var(--step, 40px));
+}
+
+.hands-open .seat .revealed.stacked .revealed-card:not(:last-child) .corner i {
+  font-size: min(var(--card-w) * 0.62, var(--step, 40px) * 0.9);
+}
+
+.hands-open .seat .revealed.stacked .revealed-card:not(:last-child) .corner b.ten {
+  margin-right: -0.22em;
+  transform-origin: left center;
 }
