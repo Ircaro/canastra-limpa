@@ -72,6 +72,31 @@ describe('regras da mesa de quatro, com ou sem gente', () => {
     expect(parseClientMessage(JSON.stringify({ type: 'action', action: { type: 'verMorto' } }))).toMatchObject({ action: { type: 'verMorto' } });
   });
 
+  it('com uma carta na mão, pega a única do lixo só se for para bater', () => {
+    const duque = carta(2, 'espadas');
+    const montar = (topo: Card) => {
+      const state = mesa([carta(12, 'paus')]);
+      state.phase = 'comprar';
+      state.mortos = [];
+      state.mortoTaken = [true, true];
+      state.lixo = [topo];
+      state.melds = [
+        { id: 1, team: 0, cards: seguidas(5, 11, 'espadas'), wild: null, limpavel: false },
+        { id: 2, team: 0, cards: seguidas(9, 11), wild: null, limpavel: false },
+        { id: 3, team: 0, cards: [carta(10, 'paus'), carta(11, 'paus'), duque, carta(13, 'paus'), carta(1, 'paus')], wild: duque.id, limpavel: false },
+      ];
+      return state;
+    };
+    expect(applyAction(montar(carta(5, 'ouros')), 0, { type: 'pegarLixo' }).ok).toBe(false);
+    const topo = carta(8);
+    const state = montar(topo);
+    expect(applyAction(state, 0, { type: 'pegarLixo' }).ok).toBe(true);
+    expect(applyAction(state, 0, { type: 'adicionar', meld: 2, cards: [topo.id] }).ok).toBe(true);
+    expect(applyAction(state, 0, { type: 'adicionar', meld: 3, cards: [state.hands[0][0].id] }).ok).toBe(true);
+    expect(state.phase).toBe('fimDeMao');
+    expect(state.history[0].batida).toBe(0);
+  });
+
   it('Ás que já está na mesa não troca de ponta', () => {
     const state = mesa([carta(13), carta(8, 'ouros'), carta(9, 'ouros'), carta(4, 'paus')]);
     const wild = carta(2, 'paus');

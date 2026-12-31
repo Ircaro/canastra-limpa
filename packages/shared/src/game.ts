@@ -286,6 +286,29 @@ export function lastCardMeld(table: Pick<GameState, 'melds' | 'mortoTaken' | 'ru
   return null;
 }
 
+type EmptyingTable = Parameters<typeof lastCardMeld>[0] & { seats: number };
+
+export function canGoOutWithLixo(table: EmptyingTable, team: number, top: Card, own: Card): boolean {
+  const canEmpty = (melds: readonly Meld[]) => emptyHandOutcome(melds, table.mortoTaken, table.mortosLeft, team, table.rules) !== null;
+  const sameCard = top.rank === own.rank && top.suit === own.suit;
+  for (const meld of table.melds) {
+    if (meld.team !== team) continue;
+    const joined = (cards: Card[]): Meld[] | null => {
+      const arranged = extendMeld(meld, cards, table.rules);
+      return arranged && table.melds.map((item) => (item.id === meld.id ? { ...item, cards: arranged.order, wild: arranged.wild, limpavel: item.limpavel && naturalHigh(arranged) <= LIMPA_ATE } : item));
+    };
+    const both = joined([top, own]);
+    if (both && canEmpty(both)) return true;
+    for (const [first, last] of [[top, own], [own, top]]) {
+      const melds = joined([first]);
+      if (!melds) continue;
+      if (lastCardMeld({ ...table, melds }, team, last) !== null) return true;
+      if (first === top && !sameCard && !houseRules(table) && canEmpty(melds)) return true;
+    }
+  }
+  return false;
+}
+
 function checkRemaining(state: GameState, seat: number, left: readonly Card[], melds: readonly Meld[]): string | null {
   if (left.length > 1) return null;
   const team = teamOf(seat);
@@ -381,7 +404,8 @@ export function applyAction(state: GameState, seat: number, action: Action): Act
     if (state.phase !== 'comprar') return { ok: false, error: 'Você já comprou nesta vez' };
     const top = state.lixo[state.lixo.length - 1];
     if (!top) return { ok: false, error: 'O lixo está vazio' };
-    if (hand.length === 1 && state.lixo.length === 1) return { ok: false, error: 'Com uma carta só na mão, não dá para trocar pela única carta do lixo' };
+    if (hand.length === 1 && state.lixo.length === 1 && !canGoOutWithLixo({ ...state, mortosLeft: state.mortos.length }, teamOf(seat), top, hand[0]))
+      return { ok: false, error: 'Com uma carta só na mão, só dá para pegar a única carta do lixo se as duas encaixarem e você ficar sem cartas.' };
     state.lixoTop = state.lixo.length === 1 ? top.id : null;
     if (state.rules.lixo === 'aberto') {
       const count = state.lixo.length;

@@ -34,7 +34,9 @@ function sections(rules: RuleSet, seats: number): Section[] {
     },
     {
       title: 'Sua vez',
-      items: ['Compre 1 carta do monte ou pegue o lixo.', lixo, 'Com uma carta só na mão, não dá para pegar o lixo quando ele tem uma carta só (seria só trocar uma pela outra).', 'Baixe jogos novos ou acrescente cartas aos jogos da dupla, quantas vezes quiser.', 'Termine descartando 1 carta no lixo. Se você pegou um lixo de uma carta só, não pode descartar essa carta nem outra igual naquela vez; com duas ou mais, pode descartar qualquer uma.'],
+      items: ['Compre 1 carta do monte ou pegue o lixo.', lixo, house
+          ? 'Com uma carta só na mão, só dá para pegar o lixo de uma carta se as duas encaixarem nos jogos da dupla e você ficar sem cartas. Só para trocar uma pela outra, não vale.'
+          : 'Com uma carta só na mão, só dá para pegar o lixo de uma carta se for para ficar sem cartas nessa vez. Só para trocar uma pela outra, não vale.', 'Baixe jogos novos ou acrescente cartas aos jogos da dupla, quantas vezes quiser.', 'Termine descartando 1 carta no lixo. Se você pegou um lixo de uma carta só, não pode descartar essa carta nem outra igual naquela vez; com duas ou mais, pode descartar qualquer uma.'],
     },
     {
       title: 'Jogos',

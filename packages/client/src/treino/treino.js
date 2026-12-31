@@ -43,7 +43,7 @@ function porque(g,a){
     if(a.k==='cava')return 'Uma carta a mais, de graça: dá mais chance de formar jogos.'+(n?' O lixo que ficou rende menos que uma carta nova.':'');
     return g.cava.length+11*g.mortos.length<8?`O monte só tem ${g.cava.length} ${g.cava.length===1?'carta':'cartas'}. Comprar agora apressa o fim com a sua mão ainda cheia.`:'Carta a mais agora não ajuda, e o que sobra na mão desconta pontos.'}
   if(a.k==='lixo'||a.k==='cava'){
-    if(!g.lixo.length)return'O lixo está vazio.';if(!G.canLixo(g))return'Com 1 carta na mão, você não pode pegar lixo de 1 carta.';
+    if(!g.lixo.length)return'O lixo está vazio.';if(!G.canLixo(g))return'Com 1 carta na mão, só dá para pegar lixo de 1 carta se as duas encaixarem e você ficar sem cartas.';
     const y=G.clone(g);G.act(y,{k:'lixo'});const us=new Set();for(let i=0;i<9;i++){const b=G.bestPlay(y,P);if(!b)break;b.c.forEach(c=>g.lixo.includes(c)&&us.add(c));if(b.c.length===y.h[y.turn].length)break;G.act(y,b)}
     const q=[...us];
     if(a.k==='lixo'){o.push(q.length?`Do lixo, você já consegue usar ${lst(sortH(q))}.`:'Nada desce agora, mas essas cartas combinam com a sua mão.');
@@ -85,7 +85,7 @@ function tag(g,a,b){const du=x=>x.k==='jogo'&&x.c.some(c=>R[c]===2);
   if(b.k==='jogo')return du(b)?'duque_preso':'segurou';
   if(g.m[1].some(m=>G.build(m,[a.c])))return'desc_adv';
   return g.h[0].some(x=>x!==a.c&&S[x]===S[a.c]&&Math.abs(R[x]-R[a.c])===1)?'desc_quebra':'desc'}
-const regrasDe=regras=>['Lixo aberto, só sequência, sem trinca.','Só se bate sem descartar. A batida final pede canastra limpa.','O primeiro morto de cada dupla é livre. O segundo pede canastra limpa.','Ao pegar o morto, antes de ver as cartas, dá para pegar o lixo ou comprar mais uma do monte. Depois de ver, não pode mais.','Com 1 carta na mão, não se pega lixo de 1 carta, nem para bater nem para trocar.','Quem pega um lixo de 1 carta não pode descartar essa carta nem outra igual na mesma vez.','Duque do mesmo naipe pode voltar ao lugar e limpar o jogo, se ele não tiver chegado ao 9.','Limpa 200, suja 100, Ás a Rei ou 2 a Ás 500, Ás a Ás 1000. Com duque de curinga, sempre 100.',...(regras.vulneravel&&regras.meta?['Vulnerável: a dupla com 1000 pontos ou mais precisa somar 75 pontos em cartas na primeira baixada da mão. Se descartar sem chegar lá, os jogos voltam e o mínimo sobe 15.']:[]),'Batida 100. Dupla sem morto perde 100.',regras.meta?`A partida vai até ${regras.meta}.`:'A partida é de uma mão só.'];
+const regrasDe=regras=>['Lixo aberto, só sequência, sem trinca.','Só se bate sem descartar. A batida final pede canastra limpa.','O primeiro morto de cada dupla é livre. O segundo pede canastra limpa.','Ao pegar o morto, antes de ver as cartas, dá para pegar o lixo ou comprar mais uma do monte. Depois de ver, não pode mais.','Com 1 carta na mão, só se pega lixo de 1 carta se as duas encaixarem nos jogos da dupla e você ficar sem cartas. Só para trocar, não vale.','Quem pega um lixo de 1 carta não pode descartar essa carta nem outra igual na mesma vez.','Duque do mesmo naipe pode voltar ao lugar e limpar o jogo, se ele não tiver chegado ao 9.','Limpa 200, suja 100, Ás a Rei ou 2 a Ás 500, Ás a Ás 1000. Com duque de curinga, sempre 100.',...(regras.vulneravel&&regras.meta?['Vulnerável: a dupla com 1000 pontos ou mais precisa somar 75 pontos em cartas na primeira baixada da mão. Se descartar sem chegar lá, os jogos voltam e o mínimo sobe 15.']:[]),'Batida 100. Dupla sem morto perde 100.',regras.meta?`A partida vai até ${regras.meta}.`:'A partida é de uma mão só.'];
 
 // ---- estado do motor no formato que a mesa entende ----
 const {carta,idJogo,regra,mesa:naMesa}=visao(G);
@@ -131,7 +131,7 @@ function act(q){
   const g=X.g;if(g.over)return nao('A mão já terminou');if(g.turn)return nao('Aguarde a sua vez.');
   if(q.type==='comprar'){if(g.ph===1)return nao('Você já comprou nesta vez.');jogar({k:'cava'});return{ok:true}}
   if(q.type==='pegarLixo'){if(g.ph===1)return nao('Você já comprou nesta vez.');if(!g.lixo.length)return nao('O lixo está vazio.');
-    if(!G.canLixo(g))return nao('Com uma carta só na mão, não dá para pegar lixo de uma carta.');jogar({k:'lixo'});return{ok:true}}
+    if(!G.canLixo(g))return nao('Com 1 carta na mão, só dá para pegar lixo de 1 carta se as duas encaixarem e você ficar sem cartas.');jogar({k:'lixo'});return{ok:true}}
   if(g.ph===2)return nao('Escolha primeiro: pegar o lixo, comprar mais uma ou ver as cartas.');
   if(!g.ph)return nao('Compre uma carta antes de jogar.');
   if(q.type==='descartar'){if(g.h[0].length<2)return nao('Não vale bater descartando a última carta.');

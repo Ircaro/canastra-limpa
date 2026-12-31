@@ -62,11 +62,13 @@ function deal(rnd,start,pl){
 function clone(g){return{h:g.h.map(x=>x.slice()),mortos:g.mortos.map(x=>x.slice()),cava:g.cava.slice(),lixo:g.lixo.slice(),m:g.m.map(x=>x.slice()),took:g.took.slice(),turn:g.turn,ph:g.ph,over:g.over,bat:g.bat,known:g.known.map(x=>x.slice()),nt:g.nt,vt:g.vt,livre:g.livre,ev:g.ev?g.ev.slice():null,vul:g.vul,ab:g.ab&&g.ab.slice(),min:g.min&&g.min.slice(),vis:g.vis}}
 const hasClean=ms=>ms.some(m=>m.clean&&m.len>=7);
 function canBat(g,t,ms){return g.mortos.length&&!g.took[t]?true:hasClean(ms)}
-// com 1 carta na mão não se pega lixo de 1 carta (nem para bater, nem para trocar)
 // vulnerável (1000+): a primeira baixada da dupla na mão precisa somar g.min pontos em cartas na mesma vez
 const somaP=ms=>{let v=0;for(const m of ms)v+=m.pts;return v};
 function precisa(g,t){return !!g.vul&&g.vul[t]&&!g.ab[t]&&somaP(g.m[t])<g.min[t]}
-function canLixo(g){return g.lixo.length>1||(g.lixo.length===1&&g.h[g.turn].length>1)}
+function saiComLixo(g){
+  const x=Object.assign({},g,{h:g.h.slice(),vt:g.lixo[0]}),a=g.lixo[0],b=g.h[g.turn][0];x.h[g.turn]=[b,a];
+  return g.m[g.turn&1].some((_,i)=>tryPlay(x,i,[a])||tryPlay(x,i,[b])||tryPlay(x,i,[a,b]))}
+function canLixo(g){return g.lixo.length>1||(g.lixo.length===1&&(g.h[g.turn].length>1||saiComLixo(g)))}
 function canDisc(g,c){return c%52!==g.vt%52&&(g.h[g.turn].length>1||(!!g.livre&&canBat(g,g.turn&1,g.m[g.turn&1])))}
 function setMeld(ms,i,m){const a=ms.slice();if(i<0)a.push(m);else a[i]=m;return a}
 // devolve o jogo resultante ou null; err() explica
@@ -204,7 +206,7 @@ function goOut(g,P){
   return null}
 function seenCount(g,p){const n=new Uint8Array(52);for(const c of g.lixo)n[c%52]++;for(const c of g.h[p])n[c%52]++;for(const T of g.m)for(const m of T)for(const c of meldCards(m))n[c%52]++;return n}
 function rankDisc(g,P){
-  const p=g.turn,h=g.h[p],e=stage(g),opp=g.m[1-(p&1)],no=!hasClean(opp),sn=seenCount(g,p),nx=g.h[(p+1)&3].length,trava=nx===1&&!g.lixo.length,done=new Set(),out=[];
+  const p=g.turn,h=g.h[p],e=stage(g),opp=g.m[1-(p&1)],no=!hasClean(opp),sn=seenCount(g,p),nx=g.h[(p+1)&3].length,trava=nx===1&&!g.lixo.length&&!canBat(g,1-(p&1),opp),done=new Set(),out=[];
   for(const c of h){if(done.has(c%52)||(c%52===g.vt%52&&h.length>1))continue;done.add(c%52);
     let v=handV(h.filter(x=>x!==c),P,e),fit=0;
     for(const m of opp){const x=build(m,[c]);if(x)fit=Math.max(fit,meldV(x,P,e,no)-meldV(m,P,e,no)+4)}

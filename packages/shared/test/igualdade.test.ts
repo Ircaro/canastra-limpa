@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RULES, applyAction, createGame, houseRules, nextRandom, temBotForte, type Action, type GameState } from '../src';
+import { DEFAULT_RULES, applyAction, createGame, houseRules, nextRandom, temBotForte, type Action, type Card, type GameState } from '../src';
 import { Engine } from '../src/motor/motor.js';
 
 const G = Engine();
@@ -10,6 +10,7 @@ const troca = (id: number) => {
   const naipe = Math.floor((id % 52) / 13);
   return id - (id % 52) + (naipe === 2 ? 3 : naipe === 3 ? 2 : naipe) * 13 + (id % 13);
 };
+const carta = (id: number): Card => ({ id, rank: ((id % 52) % 13) + 1, suit: (['espadas', 'copas', 'ouros', 'paus'] as const)[Math.floor((id % 52) / 13)] });
 const ids = (cards: { id: number }[]) => cards.map((card) => troca(card.id)).sort((a, b) => a - b);
 const ordem = (cards: number[]) => [...cards].sort((a, b) => a - b);
 
@@ -38,6 +39,55 @@ function possiveis(g: any): any[] {
 }
 
 describe('sala online e partida contra bots', () => {
+  it('com uma carta na mão, concordam sobre pegar o lixo de uma carta', () => {
+    let sim = 0;
+    let nao = 0;
+    for (let vez = 0; vez < 4000; vez++) {
+      const g = G.deal(random, 0, null) as any;
+      const state = createGame(4, DEFAULT_RULES, vez + 1, 0);
+      const livres = [...Array(104).keys()].sort(() => random() - 0.5);
+      const tira = (carta: number) => livres.splice(livres.indexOf(carta), 1)[0];
+      state.melds = [];
+      g.m = [[], []];
+      for (let jogo = 0; jogo < 4; jogo++) {
+        const naipe = Math.floor(random() * 4);
+        const baixo = 3 + Math.floor(random() * 5);
+        const altura = Math.min(12 - baixo, 2 + Math.floor(random() * 5));
+        const cartas = Array.from({ length: altura + 1 }, (_, i) => livres.find((c) => c % 52 === naipe * 13 + baixo + i - 1));
+        if (cartas.some((c) => c === undefined)) continue;
+        if (random() < 0.4) {
+          const duque = livres.find((c) => G.R[c] === 2);
+          if (duque !== undefined) cartas[1 + Math.floor(random() * (cartas.length - 2))] = duque;
+        }
+        const escolhidas = cartas as number[];
+        const m = G.build(null, escolhidas);
+        if (!m) continue;
+        escolhidas.forEach(tira);
+        g.m[0].push(m);
+        state.phase = 'jogar';
+        state.hands[0] = [...escolhidas, livres[0], livres[1], livres[2]].map((c) => carta(troca(c)));
+        expect(applyAction(state, 0, { type: 'baixar', cards: escolhidas.map(troca) }).ok).toBe(true);
+      }
+      const [mao, topo] = livres;
+      const semMorto = random() < 0.7;
+      g.h[0] = [mao];
+      g.lixo = [topo];
+      g.took = semMorto ? [1, 1] : [0, 0];
+      if (semMorto) g.mortos = [];
+      state.hands[0] = [carta(troca(mao))];
+      state.lixo = [carta(troca(topo))];
+      state.phase = 'comprar';
+      state.mortoTaken = [semMorto, semMorto];
+      if (semMorto) state.mortos = [];
+      const pode = G.canLixo(g);
+      expect(applyAction(state, 0, { type: 'pegarLixo' }).ok, `vez ${vez}`).toBe(pode);
+      if (pode) sim++;
+      else nao++;
+    }
+    expect(sim).toBeGreaterThan(20);
+    expect(nao).toBeGreaterThan(20);
+  });
+
   it('usam as mesmas regras nas mesmas mesas', () => {
     for (const seats of [2, 4])
       for (const lixo of ['aberto', 'fechado'] as const)
@@ -64,6 +114,7 @@ describe('sala online e partida contra bots', () => {
         expect(state.cego, dica).toBe(g.ph === 2);
         expect(state.phase, dica).toBe(g.ph === 1 ? 'jogar' : 'comprar');
         if (g.ph === 2) cegos++;
+        if (g.ph === 0 && g.lixo.length) expect(applyAction(copiar(state), p, { type: 'pegarLixo' }).ok, dica).toBe(G.canLixo(g));
         if (g.ph === 1) {
           const mao: number[] = g.h[p];
           for (let vez = 0; vez < 3; vez++) {

@@ -1,5 +1,5 @@
 import { CANASTRA_SIZE, cardPoints, isJoker, isWild, type Card } from './cards';
-import { applyAction, emptyHandOutcome, extendMeld, lastCardMeld, lockedByLixo, needsOpening, openingPoints, teamOf, type Action, type Meld } from './game';
+import { applyAction, canGoOutWithLixo, emptyHandOutcome, extendMeld, lastCardMeld, lockedByLixo, needsOpening, openingPoints, teamOf, type Action, type Meld } from './game';
 import { LIMPA_ATE, arrangeSequence, naturalHigh } from './melds';
 import { stateFromView } from './protocol';
 import { houseRules } from './rules';
@@ -137,7 +137,7 @@ function lastCard(view: PlayerView): Action | null {
 function drawDecision(view: PlayerView): Action {
   const top = view.lixo[view.lixo.length - 1];
   if (!top) return { type: 'comprar' };
-  if (view.hand.length === 1 && view.lixo.length === 1) return { type: 'comprar' };
+  if (view.hand.length === 1 && view.lixo.length === 1 && (houseRules(view) || !canGoOutWithLixo(view, teamOf(view.seat), top, view.hand[0]))) return { type: 'comprar' };
   if (view.rules.lixo === 'fechado') {
     const use = fechadoUse(view, top);
     if (use && needsOpening(view, teamOf(view.seat)) && !opensWith(view, use)) return { type: 'comprar' };
