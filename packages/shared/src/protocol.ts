@@ -4,8 +4,8 @@ import type { Action, GameState } from './game';
 import { DEFAULT_RULES, sanitizeRules, type RuleSet } from './rules';
 import type { PlayerView } from './view';
 
-export const ROOM_CODE_LENGTH = 6;
-export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const ROOM_CODE_LENGTH = 4;
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const NAME_MAX_LENGTH = 16;
 export const MESSAGE_MAX_BYTES = 4096;
 export const PASSWORD_MAX_LENGTH = 24;

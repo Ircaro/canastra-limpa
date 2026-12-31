@@ -13,7 +13,7 @@ As regras completas estão em [REGRAS.md](REGRAS.md) e também no botão **Regra
 - **Bots:** pegam o lixo com equilíbrio, guardam cartas que o parceiro pegou do lixo, não sujam canastra limpa a não ser para bater e respeitam a abertura do vulnerável.
 - **Mesa animada:** cartas voando entre mão, monte, lixo e jogos, pontos subindo em cada carta baixada, revelação das mãos no fim com os descontos, voo do morto até quem pegou e aviso de quem bateu.
 - **Modo teste:** coloca qualquer carta na mão, simula descarte do oponente, monta jogos para as duas duplas, tira jogos da mesa, volta jogadas e mostra a revelação do fim da mão.
-- **Online:** servidor autoritativo em Node com WebSocket. Salas por código de 6 caracteres, lugares vazios viram bots, reconexão automática, tempo por fase com jogada automática, voto para a próxima mão e ping na tela.
+- **Online:** servidor autoritativo em Node com WebSocket. Salas por código de 4 letras, lugares vazios viram bots, reconexão automática, tempo por fase com jogada automática, voto para a próxima mão e ping na tela.
 - **Som sintetizado:** efeitos gerados na hora pela Web Audio API, sem arquivos de áudio.
 
 ## Estrutura

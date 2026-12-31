@@ -3,7 +3,7 @@ import '@fontsource/roboto-condensed/latin-500.css';
 import '@fontsource/roboto-condensed/latin-700.css';
 import '@fontsource/roboto-condensed/latin-900.css';
 import './style.css';
-import { DEFAULT_RULES, PASSWORD_MAX_LENGTH, TARGETS, botAction, isRoomCode, normalizeRoomCode, sanitizeName, sanitizePassword, sanitizeRules, temBotForte, type ClientMessage, type RuleSet } from '@canastra/shared';
+import { DEFAULT_RULES, PASSWORD_MAX_LENGTH, ROOM_CODE_LENGTH, TARGETS, botAction, isRoomCode, normalizeRoomCode, sanitizeName, sanitizePassword, sanitizeRules, temBotForte, type ClientMessage, type RuleSet } from '@canastra/shared';
 import { cardElement } from './cards';
 import { ChatWidget } from './chat';
 import { blindChoice } from './blind';
@@ -321,7 +321,7 @@ function onlineScreen(): HTMLElement {
   const name = nameField();
   const password = passwordField('Sem senha');
   const code = el('input', 'text-input code-input');
-  code.maxLength = 6;
+  code.maxLength = ROOM_CODE_LENGTH;
   code.placeholder = 'CÓDIGO';
   code.autocomplete = 'off';
   code.addEventListener('input', () => (code.value = normalizeRoomCode(code.value)));
@@ -329,7 +329,7 @@ function onlineScreen(): HTMLElement {
   const join = () => {
     const value = normalizeRoomCode(code.value);
     if (!isRoomCode(value)) {
-      error.textContent = 'O código tem 6 letras ou números, como K7Q2XM.';
+      error.textContent = 'O código tem 4 letras, como KQXM.';
       code.focus();
       return;
     }
