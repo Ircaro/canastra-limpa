@@ -12,7 +12,7 @@ export interface TableOptions {
   onRestart: () => void;
   chatButton?: () => HTMLElement;
   // Ganchos do treino contra bots. Sem eles, a mesa fica igual.
-  dockTop?: () => HTMLElement;
+  dockTop?: () => HTMLElement | null;
   endExtra?: () => HTMLElement | null;
   tipIds?: () => number[];
   handHidden?: () => boolean;

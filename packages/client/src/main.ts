@@ -6,12 +6,12 @@ import './style.css';
 import { DEFAULT_RULES, PASSWORD_MAX_LENGTH, TARGETS, botAction, isRoomCode, normalizeRoomCode, sanitizeName, sanitizePassword, sanitizeRules, temBotForte, type ClientMessage, type RuleSet } from '@canastra/shared';
 import { cardElement } from './cards';
 import { ChatWidget } from './chat';
+import { blindChoice } from './blind';
 import { button, el } from './dom';
 import { LocalMatch, type TableController } from './local';
 import { OnlineMatch, OnlineSession, saveName, savedName, savedPassword, watchKey, type RoomInfo } from './online';
 import { pingBadge } from './ping';
 import { startPresence } from './presence';
-import { Recap } from './recap';
 import { rulesContent } from './rules-text';
 import { strategyContent } from './strategy';
 import { createTable, type TableUi } from './table';
@@ -631,9 +631,8 @@ function startOnline(first: ClientMessage): void {
       const match = new OnlineMatch(created);
       onlineMatch = match;
       current = match;
-      const recap = new Recap(match);
       const ui = createTable(match, {
-        dockTop: () => recap.element(),
+        dockTop: () => blindChoice(match.view(), (action) => match.act(action)),
         onMenu: () =>
           match.spectator
             ? leaveOnline()
