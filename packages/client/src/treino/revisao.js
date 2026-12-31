@@ -73,6 +73,7 @@ export function telaRevisao({ G, P, nomes, mao, fecha }) {
     if (m.tipo === 'abertura') return `A dupla estava vulnerável, e com isso ele não chegava aos ${m.minimo} pontos nesta vez.`;
     if (m.tipo === 'duque') return 'Guardou o duque: ainda havia muita carta para comprar.';
     if (m.tipo === 'espera') return 'Esperou mais uma volta para tentar fechar a canastra limpa.';
+    if (m.tipo === 'estraga') return 'Não quis passar do 8: o jogo ainda podia ficar limpo com o duque voltando ao lugar.';
     if (m.tipo === 'conta') return m.perda <= 8 ? 'Nas contas dele, dava quase no mesmo.' : `Nas contas dele, rendia cerca de ${m.perda} pontos a menos.`;
     return 'Na conta rápida rendia menos, e ele nem chegou a comparar.';
   }

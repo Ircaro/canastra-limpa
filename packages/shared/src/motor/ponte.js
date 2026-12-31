@@ -74,23 +74,6 @@ export function estadoDoMotor(view, random = Math.random) {
   };
 }
 
-const natural = (jogo) => jogo.w < 0 || jogo.fix;
-const alto = (jogo) => jogo.n.reduce((maior, carta, posicao) => (jogo.mask & (1 << posicao) && carta >= 0 ? posicao : maior), 0);
-
-function emEtapas(g, a) {
-  if (a?.k !== 'jogo' || a.i < 0) return a;
-  const antes = g.m[g.turn % 2][a.i];
-  if (antes.w < 0 || !antes.fix) return a;
-  const depois = G.build(antes, a.c);
-  if (!depois || alto(depois) < 9 || depois.w === antes.w) return a;
-  const baixas = a.c.filter((c) => G.R[c] > 1 && G.R[c] < 9);
-  for (const c of [baixas, baixas.filter((carta) => G.R[carta] !== 2)]) {
-    const jogo = c.length ? G.tryPlay(g, a.i, c) : null;
-    if (jogo && natural(jogo) && alto(jogo) < 9 && jogo.w !== antes.w) return { k: 'jogo', i: a.i, c };
-  }
-  return null;
-}
-
 function paraAcao(a, ids, team) {
   if (a.k === 'cava') return { type: 'comprar' };
   if (a.k === 'ver') return { type: 'verMorto' };
@@ -107,11 +90,10 @@ export function jogadaForte(view, { ms = 900, worlds = 900, minimo = 20, random 
   if (!temBotForte(view.seats, view.rules) || (view.phase !== 'comprar' && view.phase !== 'jogar')) return null;
   const { g, ids } = estadoDoMotor(view, random);
   if (g.m.some((melds) => melds.some((meld) => !meld))) return null;
-  let escolha = emEtapas(g, G.policy(g, P));
+  let escolha = G.policy(g, P);
   if (ms > 0) {
     const r = G.think(g, P, { worlds, ms, max: 5, rnd: random });
-    if (r.n >= minimo) escolha = r.list.map((item) => emEtapas(g, item.a)).find(Boolean) ?? escolha;
+    if (r.n >= minimo) escolha = r.list[0].a;
   }
-  escolha ??= G.rankDisc(g, P)[0];
-  return escolha ? paraAcao(escolha, ids, view.seat % 2) : null;
+  return escolha ? paraAcao(G.completa(g, escolha, P), ids, view.seat % 2) : null;
 }

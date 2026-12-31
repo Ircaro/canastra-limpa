@@ -34,6 +34,7 @@ function motivo(G, P, g, a, pensou, fez) {
   if (!G.precisa(g, time)) {
     if (G.segura(g, a)) return { tipo: 'duque' };
     if (g.h[g.turn].length > 1 && G.espera(g, a)) return { tipo: 'espera' };
+    if (g.h[g.turn].length > 1 && G.estraga(g, a)) return { tipo: 'estraga' };
   }
   const eu = pensou?.find(([texto]) => igual(G, acao(texto), a));
   const dele = pensou?.find(([texto]) => igual(G, acao(texto), fez));

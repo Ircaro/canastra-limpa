@@ -183,6 +183,35 @@ function espera(g,a){
     let n=sn[c];for(const o of[(p+1)&3,(p+3)&3])n+=g.known[o].filter(igual).length;
     semCarta*=(1-g.h[q].length/fora)**Math.max(0,2-n)}
   return x.len>=7?semCarta<1:1-semCarta>=.15}
+function guarda(g,P){
+  const p=g.turn,t=p&1,h=g.h[p];
+  if(!P.junta||h.length<5||g.cava.length+11*g.mortos.length<6||precisa(g,t)||proximoBate(g))return null;
+  let r=null,sn=null;
+  for(const m of g.m[t]){
+    if(m.w>=0||m.len>P.junta||(m.lo>1&&m.hi<14))continue;
+    for(const d of[-1,1]){
+      const f=d<0?m.lo-1:m.hi+1;if(f<3||f>12)continue;
+      const run=[];for(let r=f+d;r>=3&&r<=14;r+=d){const k=m.s*13+(r===14?1:r)-1,c=h.find(x=>x%52===k);if(c===undefined)break;run.push(c)}
+      if(run.length<3||h.length-run.length<2)continue;
+      const k=m.s*13+f-1;if(h.some(x=>x%52===k))continue;
+      sn=sn||seenCount(g,p);if(sn[k]>=2)continue;
+      r=r?r.concat(run):run}}
+  return r}
+const presa=(a,q)=>a.i<0&&a.c.some(c=>q.includes(c));
+function completa(g,a,P){
+  if(a.k!=='jogo'||a.c.some(c=>R[c]===2))return a;
+  const t=g.turn&1,i=a.i<0?g.m[t].length:a.i,x=clone(g);let c=a.c,m=a.m,r=act(x,a);
+  while(!r&&x.ph===1){
+    const b=policy(x,P);if(b.k!=='jogo'||b.i!==i||b.c.some(q=>R[q]===2))break;
+    const junto=tryPlay(g,a.i,c.concat(b.c));if(!junto||junto.w!==b.m.w||junto.len!==b.m.len)break;
+    c=c.concat(b.c);m=junto;r=act(x,b)}
+  return c===a.c?a:{k:'jogo',i:a.i,c,m}}
+function estraga(g,a){
+  if(a.i<0||g.cava.length+11*g.mortos.length<4||proximoBate(g))return false;
+  const b=g.m[g.turn&1][a.i];if(!b.fix||a.m.w<0||a.m.fix)return false;
+  const sn=seenCount(g,g.turn);
+  for(let r=3;r<b.hi;r++)if(!(b.mask&bit(r))&&r>=b.lo)return sn[b.s*13+r-1]<2;
+  return b.lo>1&&b.lo<4}
 const limpo=a=>a.m.w<0&&!a.c.some(c=>R[c]===2);
 function extra(a,P,e){return !limpo(a)?0:a.i>=0?(P.enc||0):(P.novo||0)*(a.m.len>3?1:.6)}
 // alguma carta do lixo entra limpa num jogo (da mesa ou novo) agora?
@@ -191,7 +220,7 @@ function bestPlay(g,P){
   if(precisa(g,g.turn&1))return abre(g,P);
   const e=stage(g),base={t:tableV(g.m[g.turn&1],P,e),h:handV(g.h[g.turn],P,e)};let b=null,bv=0;
   const must=g.h[g.turn].length<2&&!g.livre;if(must)bv=-1e9;
-  for(const a of plays(g)){if(!must&&(segura(g,a)||espera(g,a)))continue;a.v=playGain(g,a,P,e,base)+extra(a,P,e);if(a.v>bv){bv=a.v;b=a}}
+  for(const a of plays(g)){if(!must&&(estraga(g,a)||segura(g,a)||espera(g,a)))continue;a.v=playGain(g,a,P,e,base)+extra(a,P,e);if(a.v>bv){bv=a.v;b=a}}
   return b}
 // Tenta esvaziar a mão inteira (bater) numa sequência de jogadas; devolve a primeira delas
 function goOut(g,P){
@@ -205,13 +234,23 @@ function goOut(g,P){
       first.v=v;return v>0?first:null}}
   return null}
 function seenCount(g,p){const n=new Uint8Array(52);for(const c of g.lixo)n[c%52]++;for(const c of g.h[p])n[c%52]++;for(const T of g.m)for(const m of T)for(const c of meldCards(m))n[c%52]++;return n}
+function liga(g,c,sn){
+  if(R[c]===2)return 0;
+  let v=0;
+  for(const m of g.m[g.turn&1]){
+    if(m.w>=0||m.s!==S[c]||m.len<4||m.len>6||(m.lo>1&&m.hi<14))continue;
+    for(const r of R[c]===1?[1,14]:[R[c]]){
+      const f=r===m.hi+2?m.hi+1:r===m.lo-2?m.lo-1:0;if(f<3||f>13)continue;
+      const n=2-sn[m.s*13+f-1];if(n>0)v=Math.max(v,m.len<5?.5:1)}}
+  return v}
 function rankDisc(g,P){
-  const p=g.turn,h=g.h[p],e=stage(g),opp=g.m[1-(p&1)],no=!hasClean(opp),sn=seenCount(g,p),nx=g.h[(p+1)&3].length,trava=nx===1&&!g.lixo.length&&!canBat(g,1-(p&1),opp),done=new Set(),out=[];
-  for(const c of h){if(done.has(c%52)||(c%52===g.vt%52&&h.length>1))continue;done.add(c%52);
+  const p=g.turn,h=g.h[p],e=stage(g),opp=g.m[1-(p&1)],no=!hasClean(opp),sn=seenCount(g,p),nx=g.h[(p+1)&3].length,trava=nx===1&&!g.lixo.length&&!canBat(g,1-(p&1),opp),done=new Set(),out=[],q=guarda(g,P);
+  for(const c of h){if(done.has(c%52)||(c%52===g.vt%52&&h.length>1)||(q&&q.includes(c)&&h.some(x=>!q.includes(x)&&x%52!==g.vt%52)))continue;done.add(c%52);
     let v=handV(h.filter(x=>x!==c),P,e),fit=0;
     for(const m of opp){const x=build(m,[c]);if(x)fit=Math.max(fit,meldV(x,P,e,no)-meldV(m,P,e,no)+4)}
     v-=(fit*P.oppfit+(fit>0?P.pile*g.lixo.length+(nx<4?P.risco*(4-nx):0):0))*(trava?.3:1);
     if(R[c]!==2){let u=0;const q=c%52-R[c]+1;for(const d of[-2,-1,1,2]){let r=R[c]+d;if(r===14)r=1;if(r>=1&&r<14&&r!==2)u+=(2-sn[q+r-1])*(Math.abs(d)===1?1:.5)}v-=u*P.unk}
+    if(P.liga)v-=P.liga*liga(g,c,sn);
     out.push({k:'desc',c,v,fit})}
   return out.sort((a,b)=>b.v-a.v)}
 function planV(g,P){ // valor da mão depois de baixar o melhor possível
@@ -269,10 +308,13 @@ function candidates(g,P,max){
   const falta=precisa(g,g.turn&1),meio=falta&&g.m[g.turn&1].length>0;
   let pl=plays(g);if(falta)pl=pl.filter(a=>chega(g,a,P)); // vulnerável: só começa a baixar se a conta fechar
   for(const a of pl)a.v=playGain(g,a,P,e,base);pl.sort((a,b)=>b.v-a.v);
-  if(!falta)pl=pl.filter(a=>!segura(g,a)&&(g.h[g.turn].length<2||!espera(g,a)));
+  const q=guarda(g,P),sai=!!goOut(g,P);
+  if(!falta)pl=pl.filter(a=>!segura(g,a)&&(g.h[g.turn].length<2||(!espera(g,a)&&(!estraga(g,a)||sai))));
   if(meio&&pl.length)return pl.slice(0,max+1); // já começou: termina de abrir antes de descartar
   // jogo limpo pronto, sem gastar duque, não fica parado na mão: escolhe entre as baixadas, sem a opção de só descartar
   const desce=P.desce!==0&&!falta&&!(g.livre&&g.h[g.turn].length===1)?pl.filter(limpo):[];
+  const espero=q&&!sai&&!falta?desce.filter(a=>presa(a,q)):[];
+  if(espero.length){const outras=desce.filter(a=>!presa(a,q));return outras.length?outras.slice(0,max+1):espero.slice(0,max-1).concat(rankDisc(g,P).slice(0,2))}
   if(desce.length)return desce.concat(pl.filter(a=>!limpo(a))).slice(0,max+1);
   const out=pl.slice(0,max);if(g.h[g.turn].length>1||(g.livre&&canBat(g,g.turn&1,g.m[g.turn&1])))out.push(...rankDisc(g,P).slice(0,max));return out}
 // Avalia candidatos nos mesmos mundos. Retorna [{a,mean}] ordenado.
@@ -284,5 +326,5 @@ function think(g,P,o){
     const w=sampleWorld(g,me,rnd);c.forEach((a,i)=>{const x=clone(w);act(x,a);sum[i]+=rollout(x,P,o.turns||10,me&1)});n++}
   const pi=c.findIndex(x=>same(x,pol)),k=o.prior??8;
   return{n,list:c.map((a,i)=>({a,mean:n?sum[i]/n:0,pol:i===pi,adj:(n?sum[i]/n:0)+(i===pi?k:0)})).sort((a,b)=>b.adj-a.adj)}}
-return{finish,setLam:v=>{LAM=v},cegas,precisa,somaP,pistas,PISTAS,S,R,PT,canLixo,canDisc,build,meldCards,deal,clone,act,score,tryPlay,canBat,hasClean,plays,policy,rankDisc,bestPlay,segura,espera,chega,goOut,drawPick,think,sampleWorld,rng,shuffle,P0,NAMES,stage,without,candidates};
+return{finish,guarda,estraga,completa,setLam:v=>{LAM=v},cegas,precisa,somaP,pistas,PISTAS,S,R,PT,canLixo,canDisc,build,meldCards,deal,clone,act,score,tryPlay,canBat,hasClean,plays,policy,rankDisc,bestPlay,segura,espera,chega,goOut,drawPick,think,sampleWorld,rng,shuffle,P0,NAMES,stage,without,candidates};
 }

@@ -169,7 +169,7 @@ function anda(){
   clearTimeout(timer);pula=null;an=null;const g=X.g,my=++seq;if(g.over)return void setTimeout(registra,2600);
   if(g.turn===0)return analisa();
   const p=g.turn,ini=Math.max(performance.now(),pausaAte);
-  pensaBot(G.clone(g),{worlds:900,ms:900,max:5}).then(r=>{if(my!==seq)return;
+  pensaBot(G.clone(g),{worlds:900,ms:900,max:5}).then(r=>{if(my!==seq)return;r.list[0]={...r.list[0],a:G.completa(g,r.list[0].a,P)};
     const k=r.list[0].a.k,ate=k==='ver'?0:ini+(k==='desc'?PAUSA.desc:k==='jogo'?PAUSA.jogo:PAUSA.compra);
     const faz=()=>{if(my!==seq)return;clearTimeout(timer);pula=null;if(X.jog&&r.list.length>1)(X.pensou??={})[X.jog.length]=r.list.map(q=>[codigo(q.a),Math.round(q.adj)]);aplica(p,r.list[0].a);muda()};
     pula=()=>{if(performance.now()>=pausaAte)faz()};timer=setTimeout(faz,Math.max(0,ate-performance.now()))})}

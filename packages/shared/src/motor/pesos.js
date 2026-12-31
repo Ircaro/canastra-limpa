@@ -28,5 +28,7 @@ export const PESOS = {
   "um": 21.158,
   "risco": 0.519,
   "enc": 73.324,
-  "novo": 14.702
+  "novo": 14.702,
+  "junta": 4,
+  "liga": 20
 };
