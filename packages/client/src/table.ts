@@ -1548,8 +1548,10 @@ export function createTable(controller: TableController, options: TableOptions):
     const hands = [...root.querySelectorAll<HTMLElement>('.seat .revealed:not(.peek)')];
     const isColumn = (hand: HTMLElement) => getComputedStyle(hand).flexDirection === 'column';
     for (const hand of hands) {
-      hand.classList.toggle('stacked', isColumn(hand));
-      if (isColumn(hand)) hand.style.setProperty('--step', '8px');
+      hand.classList.remove('stacked');
+      const stacked = isColumn(hand);
+      hand.classList.toggle('stacked', stacked);
+      if (stacked) hand.style.setProperty('--step', '8px');
       else hand.style.removeProperty('--step');
     }
     for (const hand of hands) {
@@ -1557,7 +1559,7 @@ export function createTable(controller: TableController, options: TableOptions):
       const seat = hand.closest<HTMLElement>('.seat');
       const first = cards[0];
       if (!seat || !first || cards.length < 2) continue;
-      const column = isColumn(hand);
+      const column = hand.classList.contains('stacked');
       const box = seat.getBoundingClientRect();
       const size = column ? first.offsetHeight : first.offsetWidth;
       const seatSpace = column ? box.height : box.width;
@@ -1565,7 +1567,7 @@ export function createTable(controller: TableController, options: TableOptions):
       const used = column ? others.reduce((sum, child) => sum + (child as HTMLElement).offsetHeight + REVEAL_GAP, REVEAL_GAP * 2) : REVEAL_GAP * 2;
       const start = hand.getBoundingClientRect();
       const room = phoneQuery.matches ? (column ? felt.bottom - start.top : hand.clientWidth) - REVEAL_GAP : shortQuery.matches ? hand.clientWidth : column ? seatSpace - used : hand.clientWidth;
-      const step = Math.min(column ? size * 0.62 : size + 4, (room - size) / (cards.length - 1));
+      const step = Math.min(size + 4, (room - size) / (cards.length - 1));
       hand.style.setProperty('--step', `${Math.max(8, step)}px`);
     }
   }
