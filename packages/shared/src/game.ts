@@ -1,7 +1,7 @@
 import { CANASTRA_SIZE, HAND_SIZE, MORTO_SIZE, cardPoints, createDeck, shuffle, type Card } from './cards';
 import { CANASTRA_BONUS, LIMPA_ATE, arrangeSequence, canastraKind, explainSequence, naturalHigh, type Arrangement } from './melds';
 import { nextRandom } from './rng';
-import { ABERTURA_MINIMA, ABERTURA_PASSO, VULNERAVEL_PONTOS, type RuleSet } from './rules';
+import { ABERTURA_MINIMA, ABERTURA_PASSO, VULNERAVEL_PONTOS, houseRules, type RuleSet } from './rules';
 
 export type Phase = 'comprar' | 'jogar' | 'fimDeMao' | 'fimDePartida';
 
@@ -19,10 +19,10 @@ export function startsLimpavel(arrangement: Arrangement): boolean {
 
 export function extendMeld(meld: Pick<Meld, 'cards' | 'wild' | 'limpavel'>, cards: readonly Card[], rules: Pick<RuleSet, 'duque'>): Arrangement | null {
   const all = [...meld.cards, ...cards];
-  const free = arrangeSequence(all);
-  if (rules.duque !== 'ate8' || meld.wild === null) return free;
-  if (meld.limpavel && free && naturalHigh(free) <= LIMPA_ATE) return free;
-  return arrangeSequence(all, meld.wild);
+  const aceAt = meld.cards[0]?.rank === 1 ? 1 : meld.cards[meld.cards.length - 1]?.rank === 1 ? 14 : null;
+  const free = arrangeSequence(all, null, aceAt);
+  if (rules.duque !== 'ate8' || meld.wild === null || meld.limpavel) return free;
+  return arrangeSequence(all, meld.wild, aceAt);
 }
 
 export interface TeamScore {
@@ -72,6 +72,7 @@ export interface GameState {
   aberto: boolean[];
   turn: number;
   phase: Phase;
+  cego: boolean;
   starter: number;
   hand: number;
   scores: number[];
@@ -84,6 +85,7 @@ export interface GameState {
 
 export type Action =
   | { type: 'comprar' }
+  | { type: 'verMorto' }
   | { type: 'pegarLixo'; cards?: number[]; meld?: number }
   | { type: 'baixar'; cards: number[] }
   | { type: 'adicionar'; meld: number; cards: number[] }
@@ -120,6 +122,7 @@ export function createGame(seats: number, rules: RuleSet, seed: number, starter 
     aberto: [false, false],
     turn: 0,
     phase: 'comprar',
+    cego: false,
     starter: starter % seats,
     hand: 0,
     scores: [0, 0],
@@ -148,6 +151,7 @@ function deal(state: GameState): void {
   state.minimo = [ABERTURA_MINIMA, ABERTURA_MINIMA];
   state.turn = state.starter;
   state.phase = 'comprar';
+  state.cego = false;
   state.hand++;
   state.log = [];
 }
@@ -271,10 +275,25 @@ function emptyHandProblem(state: GameState, team: number): string {
   return 'Você não pode ficar sem cartas agora.';
 }
 
-function checkRemaining(state: GameState, seat: number, remaining: number, melds: readonly Meld[]): string | null {
-  if (remaining > 1) return null;
+export function lastCardMeld(table: Pick<GameState, 'melds' | 'mortoTaken' | 'rules'> & { mortosLeft: number }, team: number, card: Card): number | null {
+  for (const meld of table.melds) {
+    if (meld.team !== team) continue;
+    const arranged = extendMeld(meld, [card], table.rules);
+    if (!arranged) continue;
+    const melds = table.melds.map((item) => (item.id === meld.id ? { ...item, cards: arranged.order, wild: arranged.wild } : item));
+    if (emptyHandOutcome(melds, table.mortoTaken, table.mortosLeft, team, table.rules)) return meld.id;
+  }
+  return null;
+}
+
+function checkRemaining(state: GameState, seat: number, left: readonly Card[], melds: readonly Meld[]): string | null {
+  if (left.length > 1) return null;
   const team = teamOf(seat);
   if (needsOpening(state, team) && openingPoints(melds, team) < state.minimo[team]) return `Vulnerável: sua dupla precisa abrir com ${state.minimo[team]} pontos antes de ficar sem cartas`;
+  if (houseRules(state) && left.length === 1) {
+    if (lastCardMeld({ melds: [...melds], mortoTaken: state.mortoTaken, mortosLeft: state.mortos.length, rules: state.rules }, team, left[0]) !== null) return null;
+    return 'Você ficaria com uma carta que não pode descartar. Guarde mais uma.';
+  }
   if (outcomeFor(state, seat, melds)) return null;
   return emptyHandProblem(state, team);
 }
@@ -293,6 +312,10 @@ function handEmptied(state: GameState, seat: number, byDiscard: boolean): void {
   state.mortoCount[teamOf(seat)]++;
   record(state, { seat, type: 'morto' });
   if (byDiscard) passTurn(state);
+  else if (houseRules(state)) {
+    state.cego = true;
+    state.phase = 'comprar';
+  }
 }
 
 function passTurn(state: GameState): void {
@@ -334,6 +357,8 @@ export function applyAction(state: GameState, seat: number, action: Action): Act
     if (!card) return { ok: false, error: 'O monte está vazio' };
     hand.push(card);
     state.phase = 'jogar';
+    state.cego = false;
+    state.lixoTop = null;
     record(state, { seat, type: 'comprar' });
     if (state.monte.length === 0) {
       const morto = state.mortos.pop();
@@ -342,6 +367,13 @@ export function applyAction(state: GameState, seat: number, action: Action): Act
         record(state, { seat: null, type: 'monteVazio' });
       }
     }
+    return { ok: true };
+  }
+
+  if (action.type === 'verMorto') {
+    if (!state.cego) return { ok: false, error: 'Não há morto virado na sua mão' };
+    state.cego = false;
+    state.phase = 'jogar';
     return { ok: true };
   }
 
@@ -357,6 +389,7 @@ export function applyAction(state: GameState, seat: number, action: Action): Act
       hand.push(...state.lixo);
       state.lixo = [];
       state.phase = 'jogar';
+      state.cego = false;
       record(state, { seat, type: 'pegarLixo', count });
       return { ok: true };
     }
@@ -368,8 +401,7 @@ export function applyAction(state: GameState, seat: number, action: Action): Act
       return { ok: false, error: typeof plan === 'string' ? plan : 'Cartas inválidas' };
     }
     const rest = state.lixo.slice(0, -1);
-    const remaining = hand.length - used.length + rest.length;
-    const problem = checkRemaining(state, seat, remaining, plan.melds) ?? (onlyLockedLeft(state.lixoTop, plan.melds, [...removeCards(hand, used), ...rest]) ? ONLY_LOCKED_LEFT : null);
+    const problem = checkRemaining(state, seat, [...removeCards(hand, used), ...rest], plan.melds) ?? (onlyLockedLeft(state.lixoTop, plan.melds, [...removeCards(hand, used), ...rest]) ? ONLY_LOCKED_LEFT : null);
     if (problem) {
       state.lixoTop = null;
       return { ok: false, error: problem };
@@ -392,10 +424,10 @@ export function applyAction(state: GameState, seat: number, action: Action): Act
     if (!cards || cards.length === 0) return { ok: false, error: 'Cartas inválidas' };
     const plan = planMeld(state, seat, cards, action.type === 'adicionar' ? action.meld : undefined);
     if (typeof plan === 'string') return { ok: false, error: plan };
-    const problem = checkRemaining(state, seat, hand.length - cards.length, plan.melds);
-    if (problem) return { ok: false, error: problem };
     const left = removeCards(hand, cards);
-    if (onlyLockedLeft(state.lixoTop, plan.melds, left)) return { ok: false, error: ONLY_LOCKED_LEFT };
+    const problem = checkRemaining(state, seat, left, plan.melds);
+    if (problem) return { ok: false, error: problem };
+    if (!(houseRules(state) && left.length === 1) && onlyLockedLeft(state.lixoTop, plan.melds, left)) return { ok: false, error: ONLY_LOCKED_LEFT };
     state.melds = plan.melds;
     state.nextMeldId = plan.nextMeldId;
     state.hands[seat] = removeCards(hand, cards);
@@ -410,6 +442,7 @@ export function applyAction(state: GameState, seat: number, action: Action): Act
   const card = hand.find((item) => item.id === action.card);
   if (!card) return { ok: false, error: 'Carta inválida' };
   if (lockedByLixo({ lixoTop: state.lixoTop, melds: state.melds, hand }, card)) return { ok: false, error: 'Você pegou só essa carta do lixo, então não pode descartar ela nem outra igual nesta vez. Descarte outra.' };
+  if (hand.length === 1 && houseRules(state)) return { ok: false, error: 'Não vale bater descartando a última carta.' };
   if (hand.length === 1 && !outcomeFor(state, seat)) return { ok: false, error: emptyHandProblem(state, teamOf(seat)) };
   revertOpening(state, seat);
   state.hands[seat] = removeCards(state.hands[seat], [card]);
@@ -448,8 +481,13 @@ export function eventPause(state: Pick<GameState, 'log' | 'monte' | 'rules'>, fr
 }
 
 export function fallbackAction(state: GameState, seat: number): Action {
+  if (state.cego) return { type: 'verMorto' };
   if (state.phase === 'comprar') return { type: 'comprar' };
   const hand = state.hands[seat];
+  if (hand.length === 1 && houseRules(state)) {
+    const meld = lastCardMeld({ melds: state.melds, mortoTaken: state.mortoTaken, mortosLeft: state.mortos.length, rules: state.rules }, teamOf(seat), hand[0]);
+    if (meld !== null) return { type: 'adicionar', meld, cards: [hand[0].id] };
+  }
   const card = hand.find((item) => !lockedByLixo({ lixoTop: state.lixoTop, melds: state.melds, hand }, item)) ?? hand[0];
   return { type: 'descartar', card: card.id };
 }

@@ -1,7 +1,8 @@
 import { CANASTRA_SIZE, cardPoints, isJoker, isWild, type Card } from './cards';
-import { applyAction, emptyHandOutcome, extendMeld, lockedByLixo, needsOpening, openingPoints, teamOf, type Action, type Meld } from './game';
+import { applyAction, emptyHandOutcome, extendMeld, lastCardMeld, lockedByLixo, needsOpening, openingPoints, teamOf, type Action, type Meld } from './game';
 import { LIMPA_ATE, arrangeSequence, naturalHigh } from './melds';
 import { stateFromView } from './protocol';
+import { houseRules } from './rules';
 import { viewFor, type PlayerView } from './view';
 
 function ownMelds(view: PlayerView): Meld[] {
@@ -47,7 +48,7 @@ function canEmpty(view: PlayerView, melds: readonly Meld[] = view.melds): boolea
 }
 
 function remainingOk(view: PlayerView, remaining: number, melds: readonly Meld[] = view.melds): boolean {
-  return remaining > 1 || canEmpty(view, melds);
+  return remaining > 1 || (!(remaining === 1 && houseRules(view)) && canEmpty(view, melds));
 }
 
 function withMeld(melds: readonly Meld[], meld: Meld): Meld[] {
@@ -120,6 +121,17 @@ function fechadoUse(view: PlayerView, top: Card): Action | null {
     if (remainingOk(view, remainingAfter(used.length))) return { type: 'pegarLixo', cards: used.map((card) => card.id) };
   }
   return null;
+}
+
+function blindDecision(view: PlayerView): Action {
+  if (view.lixo.length >= 3) return { type: 'pegarLixo' };
+  return view.monteCount > 0 ? { type: 'comprar' } : { type: 'verMorto' };
+}
+
+function lastCard(view: PlayerView): Action | null {
+  if (view.hand.length !== 1 || !houseRules(view)) return null;
+  const meld = lastCardMeld(view, teamOf(view.seat), view.hand[0]);
+  return meld === null ? null : { type: 'adicionar', meld, cards: [view.hand[0].id] };
 }
 
 function drawDecision(view: PlayerView): Action {
@@ -202,7 +214,7 @@ function useWild(view: PlayerView, random: () => number): Action | null {
     const next = extended(meld, [wild]);
     if (next && remainingOk(view, view.hand.length - 1, withMeld(view.melds, next))) return { type: 'adicionar', meld: meld.id, cards: [wild.id] };
   }
-  if (view.hand.length === 2) {
+  if (view.hand.length === 2 && !houseRules(view)) {
     for (const meld of clean) {
       if (meld.cards.length < CANASTRA_SIZE) continue;
       const next = extended(meld, [wild]);
@@ -279,8 +291,11 @@ function legal(view: PlayerView, action: Action): boolean {
 }
 
 function decide(view: PlayerView, random: () => number): Action | null {
+  if (view.cego) return blindDecision(view);
   if (view.phase === 'comprar') return drawDecision(view);
   if (view.phase !== 'jogar') return null;
+  const last = lastCard(view);
+  if (last) return last;
   if (needsOpening(view, teamOf(view.seat))) return openingTurn(view, random);
   return addNatural(view) ?? newNaturalMeld(view) ?? useWild(view, random) ?? discardDecision(view, random);
 }
@@ -288,8 +303,11 @@ function decide(view: PlayerView, random: () => number): Action | null {
 export function timeoutAction(view: PlayerView, random: () => number): Action | null {
   if (view.turn !== view.seat) return null;
   activeRules = view.rules;
+  if (view.cego) return { type: 'verMorto' };
   if (view.phase === 'comprar') return { type: 'comprar' };
   if (view.phase !== 'jogar') return null;
+  const last = lastCard(view);
+  if (last) return last;
   const helpsRival = (card: Card) => rivalMelds(view).some((meld) => extended(meld, [card]) !== null);
   const ranked = view.hand
     .filter((card) => !lockedByLixo(view, card))

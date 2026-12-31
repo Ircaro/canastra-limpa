@@ -52,7 +52,7 @@ const LOBBY_SEAT_HOLD_MS = 60_000;
 const EMPTY_ROOM_MS = 10 * 60_000;
 const PING_EVERY_MS = 25_000;
 const BOT_PACE = Number(process.env.BOT_PACE ?? 1);
-const DELAYS = { comprar: 900, jogar: 700, descartar: 800 };
+const DELAYS = { comprar: 1000, jogar: 1000, descartar: 1000 };
 const BOT_NAMES = ['Ana', 'Beto', 'Duda', 'Caio'];
 export const MAX_SPECTATORS = 8;
 
@@ -79,6 +79,7 @@ export class Room {
   private seenActions = 0;
   private pauseUntil = 0;
   private mortoKey = '';
+  private blind = false;
   private autoSeat: number | null = null;
   private lastHumanAt = now();
   private lastPing = now();
@@ -416,13 +417,14 @@ export class Room {
       const sameTurn = this.turnKey.startsWith(`${state.hand}:${state.turn}:`);
       this.turnKey = key;
       if (!sameTurn || this.autoSeat !== state.turn) this.autoSeat = null;
-      this.deadline = state.phase === 'comprar' || state.phase === 'jogar' ? now() + TURN_MS : null;
-      this.turnTotal = TURN_MS;
+      this.turnTotal = state.cego || (sameTurn && this.blind) ? MORTO_TURN_MS : TURN_MS;
+      this.deadline = state.phase === 'comprar' || state.phase === 'jogar' ? now() + this.turnTotal : null;
     } else if (state.mortoCount.join() !== this.mortoKey && state.phase === 'jogar') {
       this.deadline = now() + MORTO_TURN_MS;
       this.turnTotal = MORTO_TURN_MS;
     }
     this.mortoKey = state.mortoCount.join();
+    this.blind = state.cego;
     this.broadcastState();
     this.schedule();
   }

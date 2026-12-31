@@ -56,8 +56,7 @@ export function estadoDoMotor(view, random = Math.random) {
   const vale = view.rules.vulneravel && view.rules.meta !== 0;
   const meus = new Set(mao);
   const jogos = nossos.map((melds) => melds.map(jogoDoMotor));
-  const compra = view.log.findLastIndex((acao) => acao.seat === view.seat && (acao.type === 'comprar' || acao.type === 'pegarLixo'));
-  const minhas = view.phase === 'jogar' ? view.log.slice(compra + 1) : [];
+  const minhas = view.phase === 'jogar' || view.cego ? view.log.slice(view.log.findLastIndex((acao) => acao.type === 'descartar') + 1) : [];
   const mexidos = new Set(minhas.filter((acao) => acao.seat === view.seat && (acao.type === 'baixar' || acao.type === 'adicionar')).map((acao) => acao.meld));
   const time = view.seat % 2;
   const vis = [null, null, null, null];
@@ -67,9 +66,9 @@ export function estadoDoMotor(view, random = Math.random) {
     g: {
       h, mortos, cava: resto, lixo,
       m: jogos, vis,
-      took: view.mortoCount.slice(), turn: view.seat, ph: view.phase === 'comprar' ? 0 : 1, over: false, bat: -1,
+      took: view.mortoCount.slice(), turn: view.seat, ph: view.cego ? 2 : view.phase === 'comprar' ? 0 : 1, over: false, bat: -1,
       known: conhecidas.map((cards, seat) => (seat === view.seat ? view.known[seat].map((card) => troca(card.id)).filter((id) => meus.has(id)) : cards)),
-      nt: 0, vt: view.lixoTop === null ? -1 : troca(view.lixoTop), livre: true, ev: null,
+      nt: 0, vt: view.lixoTop === null ? -1 : troca(view.lixoTop), livre: false, ev: null,
       vul: view.scores.map((score) => vale && score >= VULNERAVEL), ab: view.aberto.slice(), min: view.minimo.slice(),
     },
   };
@@ -94,6 +93,7 @@ function emEtapas(g, a) {
 
 function paraAcao(a, ids, team) {
   if (a.k === 'cava') return { type: 'comprar' };
+  if (a.k === 'ver') return { type: 'verMorto' };
   if (a.k === 'lixo') return { type: 'pegarLixo' };
   if (a.k === 'desc') return { type: 'descartar', card: troca(a.c) };
   return a.i < 0 ? { type: 'baixar', cards: a.c.map(troca) } : { type: 'adicionar', meld: ids[team][a.i], cards: a.c.map(troca) };
@@ -103,7 +103,7 @@ function paraAcao(a, ids, team) {
  * Escolhe a jogada do bot. Simula por até `ms`; se a máquina for lenta e der poucas simulações,
  * o resultado seria sorte, então fica com a estratégia aprendida no treino.
  */
-export function jogadaForte(view, { ms = 450, worlds = 600, minimo = 20, random = Math.random } = {}) {
+export function jogadaForte(view, { ms = 900, worlds = 900, minimo = 20, random = Math.random } = {}) {
   if (!temBotForte(view.seats, view.rules) || (view.phase !== 'comprar' && view.phase !== 'jogar')) return null;
   const { g, ids } = estadoDoMotor(view, random);
   if (g.m.some((melds) => melds.some((meld) => !meld))) return null;

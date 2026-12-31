@@ -93,6 +93,8 @@ export function parseAction(value: unknown): Action | null {
   switch (action.type) {
     case 'comprar':
       return { type: 'comprar' };
+    case 'verMorto':
+      return { type: 'verMorto' };
     case 'pegarLixo': {
       const cards = action.cards === undefined ? undefined : cardIds(action.cards);
       if (cards === null) return null;
@@ -201,6 +203,7 @@ export function stateFromView(view: PlayerView): GameState {
     aberto: [...view.aberto],
     turn: view.turn,
     phase: view.phase,
+    cego: view.cego === true,
     starter: view.starter,
     hand: view.handNumber,
     scores: [...view.scores],

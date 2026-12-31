@@ -537,9 +537,13 @@ export function createTable(controller: TableController, options: TableOptions):
     return element;
   }
 
+  function handHidden(view: PlayerView): boolean {
+    return options.handHidden?.() ?? (view.cego === true && view.turn === me);
+  }
+
   function dockTools(view: PlayerView): HTMLElement | null {
     const top = options.dockTop?.() ?? null;
-    if (!manualOrder || manualHand !== view.handNumber || options.handHidden?.() === true || revealing(view)) return top;
+    if (!manualOrder || manualHand !== view.handNumber || handHidden(view) || revealing(view)) return top;
     if (!top) return el('div', 'hand-tools', sortButton());
     const first = top.querySelector(':scope > button');
     if (first) first.before(sortButton());
@@ -565,7 +569,7 @@ export function createTable(controller: TableController, options: TableOptions):
 
   function handElement(view: PlayerView): HTMLElement {
     const showing = revealing(view);
-    const hidden = !showing && options.handHidden?.() === true;
+    const hidden = !showing && handHidden(view);
     const cards = hidden ? view.hand.map((_, index) => {
       const back = cardBack();
       back.style.setProperty('--i', String(index));

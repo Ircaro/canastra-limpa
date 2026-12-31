@@ -1,4 +1,4 @@
-import type { RuleSet } from '@canastra/shared';
+import { houseRules, type RuleSet } from '@canastra/shared';
 import { el } from './dom';
 
 interface Section {
@@ -6,7 +6,8 @@ interface Section {
   items: string[];
 }
 
-function sections(rules: RuleSet): Section[] {
+function sections(rules: RuleSet, seats: number): Section[] {
+  const house = houseRules({ seats, rules });
   const lixo =
     rules.lixo === 'aberto'
       ? 'Lixo aberto: você pode pegar o lixo inteiro em vez de comprar do monte, sem obrigação de usar as cartas.'
@@ -39,7 +40,7 @@ function sections(rules: RuleSet): Section[] {
       title: 'Jogos',
       items: [
         'Só valem sequências de 3 ou mais cartas do mesmo naipe, como 4-5-6 de copas.',
-        'O Ás pode ficar embaixo (A-2-3) ou em cima (Q-K-A), mas a sequência não dá a volta. Só na sequência completa de Ás a Ás (14 cartas) o Ás fica nas duas pontas.',
+        'O Ás pode ficar embaixo (A-2-3) ou em cima (Q-K-A), mas a sequência não dá a volta, e o Ás que já está na mesa não troca de ponta. Só na sequência completa de Ás a Ás (14 cartas) o Ás fica nas duas pontas.',
         coringas,
         'Cada jogo aceita no máximo um coringa. Um 2 do mesmo naipe no lugar dele (como em A-2-3) conta como carta normal.',
         duque,
@@ -64,7 +65,12 @@ function sections(rules: RuleSet): Section[] {
       title: 'Morto',
       items: [
         'Quem fica sem cartas pela primeira vez na dupla pega o morto.',
-        'Se ficou sem cartas baixando jogos, pega o morto e continua jogando. Se foi descartando, pega o morto e a vez passa.',
+        ...(house
+          ? [
+              'Só dá para pegar o morto baixando as cartas. Descartar a última carta não vale.',
+              'O morto vem virado. Antes de ver as cartas, dá para pegar o lixo ou comprar mais uma do monte. Depois de ver, não pode mais.',
+            ]
+          : ['Se ficou sem cartas baixando jogos, pega o morto e continua jogando. Se foi descartando, pega o morto e a vez passa.']),
         rules.mortos === 'dois'
           ? 'Os dois mortos: depois de pegar o primeiro, se a dupla tiver canastra limpa e ficar sem cartas de novo, pega o segundo morto (se ainda estiver na mesa). Na vez seguinte em que ficar sem cartas, bate.'
           : 'Só um morto por dupla: depois de pegar o morto, a próxima vez que a dupla ficar sem cartas é a batida.',
@@ -77,8 +83,12 @@ function sections(rules: RuleSet): Section[] {
         rules.mortos === 'dois'
           ? 'Para bater, a dupla precisa ter pelo menos uma canastra limpa e não haver mais morto na mesa para pegar.'
           : 'Para bater, a dupla precisa ter pelo menos uma canastra limpa e não ter mais morto para pegar.',
-        'Bate quem fica sem cartas nessas condições, descartando a última carta ou baixando todas. A batida vale +100 e encerra a mão.',
-        'Não dá para ficar sem cartas antes disso, nem baixar deixando uma carta só se não puder descartá-la depois.',
+        house
+          ? 'Bate quem baixa todas as cartas nessas condições. Descartar a última carta não vale. A batida vale +100 e encerra a mão.'
+          : 'Bate quem fica sem cartas nessas condições, descartando a última carta ou baixando todas. A batida vale +100 e encerra a mão.',
+        house
+          ? 'Não dá para ficar sem cartas antes disso. Só pode baixar e ficar com uma carta se ela também encaixar num jogo da dupla.'
+          : 'Não dá para ficar sem cartas antes disso, nem baixar deixando uma carta só se não puder descartá-la depois.',
         'Se não sobrou morto na mesa, a dupla que não pegou também pode bater, desde que tenha canastra limpa. Ela continua perdendo 100 por não ter pegado o morto.',
       ],
     },
@@ -93,10 +103,10 @@ function sections(rules: RuleSet): Section[] {
   ];
 }
 
-export function rulesContent(rules: RuleSet): HTMLElement {
+export function rulesContent(rules: RuleSet, seats: number): HTMLElement {
   return el(
     'div',
     'rules',
-    ...sections(rules).map((section) => el('section', '', el('h3', '', section.title), el('ul', '', ...section.items.map((item) => el('li', '', item))))),
+    ...sections(rules, seats).map((section) => el('section', '', el('h3', '', section.title), el('ul', '', ...section.items.map((item) => el('li', '', item))))),
   );
 }

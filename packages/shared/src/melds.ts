@@ -29,14 +29,14 @@ function options(cards: readonly Card[], lockedWild: number | null): Option[] {
   return result;
 }
 
-function fit(option: Option): Arrangement | null {
+function fit(option: Option, aceAt: 1 | 14 | null): Arrangement | null {
   const { naturals, wild } = option;
   if (naturals.length === 0) return null;
   const suit = naturals[0].suit;
   if (!suit || naturals.some((card) => card.suit !== suit)) return null;
   const aces = naturals.filter((card) => card.rank === 1);
   if (aces.length > 2) return null;
-  const assignments = aces.length === 0 ? [[]] : aces.length === 1 ? [[1], [14]] : [[1, 14]];
+  const assignments = aces.length === 0 ? [[]] : aces.length === 1 ? (aceAt === null ? [[1], [14]] : [[aceAt]]) : [[1, 14]];
   for (const assignment of assignments) {
     const valued = naturals.map((card) => ({ card, value: card.rank === 1 ? assignment[aces.indexOf(card)] : card.rank }));
     valued.sort((a, b) => a.value - b.value);
@@ -62,11 +62,11 @@ function fit(option: Option): Arrangement | null {
   return null;
 }
 
-export function arrangeSequence(cards: readonly Card[], lockedWild: number | null = null): Arrangement | null {
+export function arrangeSequence(cards: readonly Card[], lockedWild: number | null = null, aceAt: 1 | 14 | null = null): Arrangement | null {
   if (cards.length < 3) return null;
   let best: Arrangement | null = null;
   for (const option of options(cards, lockedWild)) {
-    const arranged = fit(option);
+    const arranged = fit(option, aceAt);
     if (!arranged) continue;
     if (arranged.wild === null) return arranged;
     best ??= arranged;

@@ -11,6 +11,7 @@ import { LocalMatch, type TableController } from './local';
 import { OnlineMatch, OnlineSession, saveName, savedName, savedPassword, watchKey, type RoomInfo } from './online';
 import { pingBadge } from './ping';
 import { startPresence } from './presence';
+import { Recap } from './recap';
 import { rulesContent } from './rules-text';
 import { strategyContent } from './strategy';
 import { createTable, type TableUi } from './table';
@@ -105,7 +106,7 @@ function show(screen: HTMLElement): void {
   screen.querySelector<HTMLElement>('.button.primary')?.focus({ preventScroll: true });
 }
 
-function openRules(rules: RuleSet, content: HTMLElement = rulesContent(rules), title = 'Regras'): void {
+function openRules(rules: RuleSet, seats: number, content: HTMLElement = rulesContent(rules, seats), title = 'Regras'): void {
   const close = () => closeAnimated(backdrop);
   const backdrop = el(
     'div',
@@ -155,8 +156,8 @@ function homeScreen(): HTMLElement {
       el(
         'div',
         'menu-pair',
-        button('Estratégias', 'button ghost big', () => openRules(config.rules, strategyContent(), 'Estratégias')),
-        button('Regras', 'button ghost big', () => openRules(config.rules)),
+        button('Estratégias', 'button ghost big', () => openRules(config.rules, config.seats, strategyContent(), 'Estratégias')),
+        button('Regras', 'button ghost big', () => openRules(config.rules, config.seats)),
       ),
     ),
     el('p', 'app-version', `versão ${import.meta.env.VITE_APP_VERSION ?? ''}`),
@@ -278,7 +279,7 @@ function setupScreen(): HTMLElement {
       'actions',
       button('Começar', 'button primary big', () => (hasNewBots(config) ? startTraining(false) : startMatch())),
       partidaSalva() ? button('Continuar partida', 'button secondary', () => startTraining(true)) : null,
-      button('Ver regras', 'button ghost', () => (hasNewBots(config) ? openRules(config.rules, textoRegras(config.rules)) : openRules(config.rules))),
+      button('Ver regras', 'button ghost', () => (hasNewBots(config) ? openRules(config.rules, config.seats, textoRegras(config.rules)) : openRules(config.rules, config.seats))),
       button('Voltar', 'button secondary', () => show(homeScreen())),
     ),
   );
@@ -630,12 +631,14 @@ function startOnline(first: ClientMessage): void {
       const match = new OnlineMatch(created);
       onlineMatch = match;
       current = match;
+      const recap = new Recap(match);
       const ui = createTable(match, {
+        dockTop: () => recap.element(),
         onMenu: () =>
           match.spectator
             ? leaveOnline()
             : confirmLeave('Você sai da sala, e um bot joga no seu lugar. Dá para voltar pelo botão "Voltar para a sala" na tela inicial enquanto a partida durar.', () => leaveOnline()),
-        onRules: () => openRules(match.view().rules),
+        onRules: () => openRules(match.view().rules, match.view().seats),
         onRestart: () => match.restart(),
         chatButton: () => chat?.button() ?? el('span', ''),
       });
@@ -694,7 +697,7 @@ function startMatch(practice = false): void {
   current = controller;
   const ui = createTable(controller, {
     onMenu: () => (practice ? show(homeScreen()) : confirmLeave('A partida contra os bots vai ser encerrada.', () => show(homeScreen()))),
-    onRules: () => openRules(controller.view().rules),
+    onRules: () => openRules(controller.view().rules, controller.view().seats),
     onRestart: () => startMatch(practice),
   });
   show(ui.root);

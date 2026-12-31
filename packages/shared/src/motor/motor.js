@@ -67,14 +67,13 @@ function canBat(g,t,ms){return g.mortos.length&&!g.took[t]?true:hasClean(ms)}
 const somaP=ms=>{let v=0;for(const m of ms)v+=m.pts;return v};
 function precisa(g,t){return !!g.vul&&g.vul[t]&&!g.ab[t]&&somaP(g.m[t])<g.min[t]}
 function canLixo(g){return g.lixo.length>1||(g.lixo.length===1&&g.h[g.turn].length>1)}
-// g.livre = regras das salas online: morto não vem virado e dá para bater descartando
 function canDisc(g,c){return c%52!==g.vt%52&&(g.h[g.turn].length>1||(!!g.livre&&canBat(g,g.turn&1,g.m[g.turn&1])))}
 function setMeld(ms,i,m){const a=ms.slice();if(i<0)a.push(m);else a[i]=m;return a}
 // devolve o jogo resultante ou null; err() explica
 function tryPlay(g,i,cards){
   const t=g.turn&1,ms=g.m[t],m=build(i<0?null:ms[i],cards);if(!m)return null;
   const L=g.h[g.turn].length-cards.length;if(L>=2)return g.vt>=0&&!g.h[g.turn].some(c=>c%52!==g.vt%52&&!cards.includes(c))?null:m;
-  const a=setMeld(ms,i,m);if(precisa(g,t)&&somaP(a)<g.min[t])return null;if(!canBat(g,t,a))return null;
+  const a=setMeld(ms,i,m);if(precisa(g,t)&&somaP(a)<g.min[t])return null;if((L===0||g.livre)&&!canBat(g,t,a))return null;
   if(L===0)return m;
   if(g.livre)return g.h[g.turn].find(c=>!cards.includes(c))%52!==g.vt%52?m:null;
   const last=g.h[g.turn].find(c=>!cards.includes(c));

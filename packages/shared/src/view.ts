@@ -21,6 +21,7 @@ export interface PlayerView {
   aberto: boolean[];
   turn: number;
   phase: Phase;
+  cego?: boolean;
   starter: number;
   handNumber: number;
   scores: number[];
@@ -50,6 +51,7 @@ export function viewFor(state: GameState, seat: number): PlayerView {
     aberto: [...state.aberto],
     turn: state.turn,
     phase: state.phase,
+    cego: state.cego,
     starter: state.starter,
     handNumber: state.hand,
     scores: [...state.scores],

@@ -1,7 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import { jogadaForte, temBotForte, type Action, type PlayerView } from '@canastra/shared';
 
-const THINK_MS = Number(process.env.BOT_THINK_MS ?? 450);
+const THINK_MS = Number(process.env.BOT_THINK_MS ?? 900);
 const LIMIT_MS = 2_500;
 
 let worker: Worker | null = null;

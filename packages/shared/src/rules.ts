@@ -25,6 +25,11 @@ export const ABERTURA_PASSO = 15;
 
 export const DEFAULT_RULES: RuleSet = { lixo: 'aberto', coringas: 'dois', duque: 'ate8', mortos: 'dois', meta: 3000, vulneravel: true };
 
+export function houseRules(table: { seats: number; rules: Omit<RuleSet, 'meta' | 'vulneravel'> }): boolean {
+  const { lixo, coringas, duque, mortos } = table.rules;
+  return table.seats === 4 && lixo === 'aberto' && coringas === 'dois' && duque === 'ate8' && mortos === 'dois';
+}
+
 export function sanitizeRules(input: unknown): RuleSet {
   const value = (typeof input === 'object' && input !== null ? input : {}) as Partial<Record<keyof RuleSet, unknown>>;
   return {
