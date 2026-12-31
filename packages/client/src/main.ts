@@ -12,6 +12,7 @@ import { OnlineMatch, OnlineSession, saveName, savedName, savedPassword, watchKe
 import { pingBadge } from './ping';
 import { startPresence } from './presence';
 import { rulesContent } from './rules-text';
+import { strategyContent } from './strategy';
 import { createTable, type TableUi } from './table';
 import { abreTreino, partidaSalva, textoRegras } from './treino/treino.js';
 
@@ -104,12 +105,12 @@ function show(screen: HTMLElement): void {
   screen.querySelector<HTMLElement>('.button.primary')?.focus({ preventScroll: true });
 }
 
-function openRules(rules: RuleSet, content: HTMLElement = rulesContent(rules)): void {
+function openRules(rules: RuleSet, content: HTMLElement = rulesContent(rules), title = 'Regras'): void {
   const close = () => closeAnimated(backdrop);
   const backdrop = el(
     'div',
     'modal-backdrop',
-    el('div', 'modal rules-modal', el('div', 'modal-head', el('h2', '', 'Regras'), button('Fechar', 'button ghost small', close)), content),
+    el('div', 'modal rules-modal', el('div', 'modal-head', el('h2', '', title), button('Fechar', 'button ghost small', close)), content),
   );
   backdrop.addEventListener('click', (event) => {
     if (event.target === backdrop) close();
@@ -151,7 +152,12 @@ function homeScreen(): HTMLElement {
       button('Modo teste', 'button secondary big', () => startMatch(true)),
       button('Jogar online', 'button secondary big', () => show(onlineScreen())),
       resumeRow(),
-      button('Regras', 'button ghost big', () => openRules(config.rules)),
+      el(
+        'div',
+        'menu-pair',
+        button('Estratégias', 'button ghost big', () => openRules(config.rules, strategyContent(), 'Estratégias')),
+        button('Regras', 'button ghost big', () => openRules(config.rules)),
+      ),
     ),
     el('p', 'app-version', `versão ${import.meta.env.VITE_APP_VERSION ?? ''}`),
   );
