@@ -4,7 +4,7 @@ import { SUIT_ORDER, cardBack, cardElement, insertCards, sortHand, type SortMode
 import { button, el } from './dom';
 import type { SandboxCard, TableController } from './local';
 import { pingBadge } from './ping';
-import { sound, type SoundName } from './sfx';
+import { sound as speaker, type SoundName } from './sfx';
 
 export interface TableOptions {
   onMenu: () => void;
@@ -16,6 +16,7 @@ export interface TableOptions {
   endExtra?: () => HTMLElement | null;
   tipIds?: () => number[];
   handHidden?: () => boolean;
+  review?: { seat(): number; teams: [string, string]; paint(root: HTMLElement): void };
 }
 
 export interface TableUi {
@@ -56,6 +57,8 @@ function loadSort(): SortMode {
 }
 
 
+const SILENT: typeof speaker = { enabled: false, unlock: () => undefined, play: () => undefined, toggle: () => false };
+
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
@@ -91,6 +94,8 @@ const BANNER_MS = 2200;
 
 export function createTable(controller: TableController, options: TableOptions): TableUi {
   const root = el('div', 'table');
+  const review = options.review;
+  const sound = review ? SILENT : speaker;
   const selection = new Set<number>();
   const sortMode = loadSort();
   let choosingMeld = false;
@@ -103,7 +108,9 @@ export function createTable(controller: TableController, options: TableOptions):
   let base = controller.seat;
   const me = watching ? -1 : base;
   let myTeam = teamOf(base);
-  const teamLabels = watching
+  const teamLabels = review
+    ? review.teams
+    : watching
     ? controller.view().seats === 4
       ? ['Dupla 1', 'Dupla 2']
       : [controller.names[0], controller.names[1]]
@@ -213,7 +220,7 @@ export function createTable(controller: TableController, options: TableOptions):
   function watchPenalty(view: PlayerView): void {
     const previous = lastMinimo;
     lastMinimo = [...view.minimo];
-    if (!previous || !mounted) return;
+    if (!previous || !mounted || review) return;
     for (const team of [0, 1]) {
       if (view.minimo[team] <= previous[team]) continue;
       const entry = [...view.log].reverse().find((item) => item.type === 'vulneravel');
@@ -316,7 +323,7 @@ export function createTable(controller: TableController, options: TableOptions):
     if (!shown) backs.dataset.anchor = `hand-${seat}`;
     const lost = shown ? shown.reduce((sum, card) => sum + cardPoints(card), 0) : 0;
     const name = el('span', 'seat-name', controller.names[seat]);
-    const tags = el('span', 'seat-tags', controller.bots[seat] ? el('span', 'tag', 'bot') : null, team === myTeam && !watching ? el('span', 'tag team-us', 'parceiro') : null);
+    const tags = el('span', 'seat-tags', controller.bots[seat] ? el('span', 'tag', 'bot') : null, team === myTeam && (!watching || review) ? el('span', 'tag team-us', 'parceiro') : null);
     const countLabel = shown ? el('span', 'seat-count lost', lost > 0 ? `-${lost} pontos` : 'sem cartas') : el('span', 'seat-count', plural(count, 'carta', 'cartas'));
     const avatar = el('span', 'avatar', el('span', 'avatar-initial', (controller.names[seat] || '?').slice(0, 1).toUpperCase()), el('span', 'avatar-count', shown ? (lost > 0 ? `-${lost}` : '0') : String(count)));
     const element = el('div', `seat seat-${position} team-${team === myTeam ? 'us' : 'them'}${shown ? ' revealing' : ''}`, avatar, el('div', 'seat-head', name, tags), backs, countLabel);
@@ -1046,7 +1053,7 @@ export function createTable(controller: TableController, options: TableOptions):
     const active = view.turn === base && (view.phase === 'comprar' || view.phase === 'jogar');
     const owner = el('span', `watch-owner team-${teamOf(base) === myTeam ? 'us' : 'them'}`, `Mão de ${controller.names[base]}`, controller.bots[base] ? el('span', 'tag', 'bot') : null);
     const head = el('div', 'watch-bar', owner, el('span', 'watch-note', 'Você está assistindo'), button('Girar mesa ↻', 'button ghost small', rotate));
-    const dock = el('div', `dock watching${active ? ' active' : ''}`, head, hand);
+    const dock = el('div', `dock watching${active ? ' active' : ''}`, review ? null : head, hand);
     dock.dataset.anchor = `seat-${base}`;
     if (controller.turnTimer !== undefined) dock.prepend(active && controller.turnTimer ? timerBar(controller.turnTimer) : el('div', 'turn-bar idle'));
     return dock;
@@ -1582,6 +1589,10 @@ export function createTable(controller: TableController, options: TableOptions):
 
   function render(motion = true): void {
     if (disposed || drag) return;
+    if (review) {
+      base = review.seat();
+      myTeam = teamOf(base);
+    }
     const view = controller.view();
     trackPicked(view);
     holdMortoSeats(view);
@@ -1598,7 +1609,7 @@ export function createTable(controller: TableController, options: TableOptions):
     if (rotating) for (const element of seatElements) element.classList.add('rotate-in');
     const phone = phoneQuery.matches;
     root.classList.toggle('phone', phone);
-    const felt = el('div', `felt seats-${view.seats}`, ...seatElements, meldZone(view, 1 - myTeam), centerElement(view), meldZone(view, myTeam), phone ? hudElement(view) : null);
+    const felt = el('div', `felt seats-${view.seats}`, ...seatElements, meldZone(view, 1 - myTeam), centerElement(view), meldZone(view, myTeam), phone && !review ? hudElement(view) : null);
     if (view.lixo.length === 0) lixoOpen = false;
     const dock = watching
       ? watchDock(view)
@@ -1624,7 +1635,7 @@ export function createTable(controller: TableController, options: TableOptions):
     const modal = endModal(view);
     if (!modal) shownModal = '';
     const scrolls = SCROLL_KEEP.map((selector) => root.querySelector<HTMLElement>(selector)?.scrollTop ?? 0);
-    root.replaceChildren(phone ? '' : topBar(view), felt, dock, palette ?? '', toastElement ?? '', modal ?? '');
+    root.replaceChildren(phone || review ? '' : topBar(view), felt, dock, palette ?? '', toastElement ?? '', modal ?? '');
     SCROLL_KEEP.forEach((selector, index) => {
       const element = root.querySelector<HTMLElement>(selector);
       if (element && scrolls[index]) element.scrollTop = scrolls[index];
@@ -1636,8 +1647,9 @@ export function createTable(controller: TableController, options: TableOptions):
     watchPenalty(view);
     if (!motion) stopAnimations();
     else if (before && root.isConnected) play(root, before, plan, previousCards);
-    showPoints(view, !mounted || plan.stagger);
+    showPoints(view, !mounted || plan.stagger || review !== undefined);
     playEvents(view);
+    review?.paint(root);
     mounted = root.isConnected;
   }
 

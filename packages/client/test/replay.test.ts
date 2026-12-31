@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Engine } from '@canastra/shared/src/motor/motor.js';
 import { PESOS } from '@canastra/shared/src/motor/pesos.js';
-import { codigo, refaz } from '../src/treino/replay.js';
+import { codigo, paradas, refaz, vezNoMomento } from '../src/treino/replay.js';
 
 const G = Engine();
 const P = { ...G.P0, ...PESOS };
@@ -75,5 +75,33 @@ describe('rever a mão', () => {
     expect(vez.sobraram.find((x: any) => x.motivo.tipo === 'conta').motivo.perda).toBe(28);
     expect(vez.escolhas).toHaveLength(1);
     expect(vez.escolhas[0].opcoes[1].perda).toBe(28);
+  });
+
+  it('guarda a mesa de cada momento, do começo ao fim', () => {
+    for (const { g, mao, antesDoDescarte } of jogadas) {
+      const { vezes, momentos } = refaz(G, P, mao);
+      expect(momentos).toHaveLength(mao.jog.length + 1);
+      expect(momentos[0].g.h).toEqual(mao.ini.h);
+      expect(momentos[momentos.length - 1].g.h).toEqual(g.h);
+      const descartes = vezes.filter((vez) => vez.jogou !== null);
+      descartes.forEach((vez, i) => {
+        const parada = momentos[vez.parada];
+        expect(parada.g.turn).toBe(vez.p);
+        expect(parada.g.h[vez.p]).toEqual(antesDoDescarte[i]);
+      });
+    }
+  });
+
+  it('pula entre as vezes de um jogador e acha a vez de cada momento', () => {
+    const { vezes, momentos } = refaz(G, P, jogadas[2].mao);
+    for (const quem of [0, 1, 2, 3]) {
+      const todas = paradas(vezes, quem, false);
+      const so = paradas(vezes, quem, true);
+      expect(todas.every((vez) => vez.p === quem)).toBe(true);
+      expect(so.every((vez) => vez.sobraram.length > 0 && todas.includes(vez))).toBe(true);
+      for (const vez of todas) expect(vezNoMomento(vezes, quem, vez.parada)).toBe(vez);
+      expect(vezNoMomento(vezes, quem, 0)).toBe(todas[0]);
+      expect(vezNoMomento(vezes, quem, momentos.length - 1)).toBe(todas[todas.length - 1]);
+    }
   });
 });

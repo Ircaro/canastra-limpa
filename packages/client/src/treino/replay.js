@@ -19,6 +19,13 @@ export function inicio(G, mao) {
   return g;
 }
 
+export const paradas = (vezes, quem, so) => vezes.filter((vez) => vez.p === quem && (!so || vez.sobraram.length > 0));
+
+export function vezNoMomento(vezes, quem, k) {
+  const dele = vezes.filter((vez) => vez.p === quem);
+  return dele.filter((vez) => vez.indice <= k).pop() ?? dele[0] ?? null;
+}
+
 const ehDuque = (G, c) => G.R[c] === 2;
 
 function motivo(G, P, g, a, pensou, fez) {
@@ -71,12 +78,14 @@ function enxuga(vez) {
 export function refaz(G, P, mao) {
   const g = inicio(G, mao);
   const vezes = [];
+  const momentos = [{ g: G.clone(g), p: g.turn, passos: [], cartas: [], vez: null }];
   const conta = [0, 0, 0, 0];
   let vez = null;
   mao.jog.forEach((texto, indice) => {
     const p = Number(texto[0]);
     const a = acao(texto.slice(1));
     const pensou = mao.pensou?.[indice] ?? null;
+    const feitos = vez?.passos.length ?? 0;
     if (!vez) vez = { p, n: ++conta[p], indice, lixo: g.lixo.slice(), monte: g.cava.length, mortos: g.mortos.length, cartas: g.h.map((h) => h.length), passos: [], maos: [], usadas: [], jogou: null, mesa: null, sobraram: [], escolhas: [] };
     if (pensou && pensou.length > 1) vez.escolhas.push({ a, opcoes: pensou.map(([t, valor]) => opcao(G, g, t, pensou[0][1] - valor)) });
     if (g.ph === 1 && !vez.maos.length) vez.maos.push({ morto: false, cartas: g.h[p].slice() });
@@ -96,6 +105,8 @@ export function refaz(G, P, mao) {
     const evento = G.act(g, a);
     if (evento) vez.passos.push({ k: evento, cartas: [] });
     if (g.ph === 1 && (cego || (evento === 'morto' && a.k === 'jogo'))) vez.maos.push({ morto: true, cartas: g.h[p].slice() });
+    const passos = a.k === 'ver' ? [{ k: 'ver', cartas: [] }] : vez.passos.slice(feitos);
+    momentos.push({ g: G.clone(g), p, passos, cartas: passos.flatMap((passo) => passo.cartas), vez });
     if (a.k === 'desc' || g.over) {
       vez.mesa ??= g.m.map((jogos) => jogos.map((m) => G.meldCards(m)));
       vez.fim = indice;
@@ -104,5 +115,6 @@ export function refaz(G, P, mao) {
       vez = null;
     }
   });
-  return { vezes, g };
+  for (const vez of vezes) vez.parada = vez.jogou === null ? vez.fim + 1 : vez.fim;
+  return { vezes, momentos, g };
 }
