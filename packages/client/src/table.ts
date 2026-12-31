@@ -27,6 +27,7 @@ export interface TableUi {
 
 const HURRY_MS = 10_000;
 const REVEAL_MS = 5_000;
+const REVEAL_GAP = 8;
 
 function timerBar(timer: { endsAt: number; total: number }): HTMLElement {
   const remaining = Math.max(0, timer.endsAt - performance.now());
@@ -312,14 +313,14 @@ export function createTable(controller: TableController, options: TableOptions):
   function seatElement(view: PlayerView, seat: number, position: string): HTMLElement {
     const team = teamOf(seat);
     const count = seatHold.get(seat) ?? view.handCounts[seat];
-    const shown = revealing(view) ? view.revealed?.[seat] ?? null : null;
+    const shown = cardsOpen(view) ? view.revealed?.[seat] ?? null : null;
     const peek = watching && !shown && !phoneQuery.matches && !shortQuery.matches ? view.revealed?.[seat] ?? null : null;
     const backs = shown
-      ? revealedCards(shown)
+      ? revealedCards(review ? shown : sortHand(shown, sortMode))
       : peek
         ? revealedCards(sortHand(peek, sortMode), true)
         : el('div', 'backs', ...Array.from({ length: count }, () => cardBack('mini')), el('span', 'pile-badge', String(count)));
-    if (!shown) backs.style.setProperty('--count', String(Math.max(1, count)));
+    backs.style.setProperty('--count', String(Math.max(shown ? 2 : 1, shown ? shown.length : count)));
     if (!shown) backs.dataset.anchor = `hand-${seat}`;
     const lost = shown ? shown.reduce((sum, card) => sum + cardPoints(card), 0) : 0;
     const name = el('span', 'seat-name', controller.names[seat]);
@@ -543,7 +544,7 @@ export function createTable(controller: TableController, options: TableOptions):
 
   function dockTools(view: PlayerView): HTMLElement | null {
     const top = options.dockTop?.() ?? null;
-    if (!manualOrder || manualHand !== view.handNumber || handHidden(view) || revealing(view)) return top;
+    if (!manualOrder || manualHand !== view.handNumber || handHidden(view) || cardsOpen(view)) return top;
     if (!top) return el('div', 'hand-tools', sortButton());
     const first = top.querySelector(':scope > button');
     if (first) first.before(sortButton());
@@ -568,7 +569,7 @@ export function createTable(controller: TableController, options: TableOptions):
   }
 
   function handElement(view: PlayerView): HTMLElement {
-    const showing = revealing(view);
+    const showing = cardsOpen(view);
     const hidden = !showing && handHidden(view);
     const cards = hidden ? view.hand.map((_, index) => {
       const back = cardBack();
@@ -672,15 +673,25 @@ export function createTable(controller: TableController, options: TableOptions):
     const nextLabel = waiting?.voted ? `Aguardando os outros (${waiting.votes}/${waiting.needed})` : 'Próxima mão';
     const restart =
       controller.isHost === false ? el('p', 'muted', 'Aguardando quem criou a sala começar outra partida.') : button('Jogar de novo', 'button primary', options.onRestart);
+    const next = () => button(nextLabel, 'button primary', () => controller.nextHand(), Boolean(waiting?.voted));
     const actions = watching
       ? el('div', 'actions', el('p', 'muted', finished ? 'Aguardando quem criou a sala começar outra partida.' : `Aguardando os jogadores (${waiting?.votes ?? 0}/${waiting?.needed ?? 0})`), button('Sair', 'button secondary', options.onMenu))
       : finished
       ? el('div', 'actions', restart, button('Menu', 'button secondary', options.onMenu))
-      : el('div', 'actions', button(nextLabel, 'button primary', () => controller.nextHand(), Boolean(waiting?.voted)));
+      : el('div', 'actions', next());
     const key = `${view.handNumber}:${view.phase}`;
+    const toggleTable = (hide: boolean) => {
+      hiddenModal = hide ? key : '';
+      sound.play('select');
+      render(false);
+    };
+    if (hiddenModal === key) {
+      shownModal = '';
+      return el('div', 'end-bar', button('Ver o resultado', 'button secondary', () => toggleTable(false)), watching || finished ? null : next());
+    }
     const still = key === shownModal;
     shownModal = key;
-    return el('div', `modal-backdrop${still ? ' still' : ''}`, el('div', `modal${still ? ' still' : ''}`, el('h2', '', title), resultRows(result), totals, options.endExtra?.() ?? null, actions));
+    return el('div', `modal-backdrop${still ? ' still' : ''}`, el('div', `modal${still ? ' still' : ''}`, el('div', 'modal-head', el('h2', '', title), button('Ver a mesa', 'button ghost small', () => toggleTable(true))), resultRows(result), totals, options.endExtra?.() ?? null, actions));
   }
 
   function batedor(view: PlayerView): string | null {
@@ -693,6 +704,7 @@ export function createTable(controller: TableController, options: TableOptions):
 
   let detailsOpen = false;
   let shownModal = '';
+  let hiddenModal = '';
   let shownToast: { text: string; until: number } | null = null;
   let lastActions = -1;
   let eventsBusyUntil = 0;
@@ -1529,6 +1541,34 @@ export function createTable(controller: TableController, options: TableOptions):
     if (free < SIDE_STACK_MIN) felt.style.setProperty('--seat-lift', `${SIDE_STACK_MIN - free}px`);
   }
 
+  function fitRevealed(): void {
+    if (!root.classList.contains('hands-open')) return;
+    const felt = root.querySelector<HTMLElement>('.felt')?.getBoundingClientRect();
+    if (!felt) return;
+    const hands = [...root.querySelectorAll<HTMLElement>('.seat .revealed:not(.peek)')];
+    const isColumn = (hand: HTMLElement) => getComputedStyle(hand).flexDirection === 'column';
+    for (const hand of hands) {
+      if (isColumn(hand)) hand.style.setProperty('--step', '8px');
+      else hand.style.removeProperty('--step');
+    }
+    for (const hand of hands) {
+      const cards = hand.querySelectorAll<HTMLElement>('.revealed-card');
+      const seat = hand.closest<HTMLElement>('.seat');
+      const first = cards[0];
+      if (!seat || !first || cards.length < 2) continue;
+      const column = isColumn(hand);
+      const box = seat.getBoundingClientRect();
+      const size = column ? first.offsetHeight : first.offsetWidth;
+      const seatSpace = column ? box.height : box.width;
+      const others = [...seat.children].filter((child) => child !== hand && getComputedStyle(child).position !== 'absolute');
+      const used = column ? others.reduce((sum, child) => sum + (child as HTMLElement).offsetHeight + REVEAL_GAP, REVEAL_GAP * 2) : REVEAL_GAP * 2;
+      const start = hand.getBoundingClientRect();
+      const room = phoneQuery.matches ? (column ? felt.bottom - start.top : hand.clientWidth) - REVEAL_GAP : shortQuery.matches ? hand.clientWidth : column ? seatSpace - used : hand.clientWidth;
+      const step = Math.min(column ? size * 0.62 : size + 4, (room - size) / (cards.length - 1));
+      hand.style.setProperty('--step', `${Math.max(8, step)}px`);
+    }
+  }
+
   let lastLogKey = '';
   let lastHandNumber = 0;
   let mounted = false;
@@ -1536,6 +1576,14 @@ export function createTable(controller: TableController, options: TableOptions):
   let lastTurnKey = '';
   let revealUntil = 0;
   let revealedHand = 0;
+
+  function handEnded(view: PlayerView): boolean {
+    return view.phase === 'fimDeMao' || view.phase === 'fimDePartida';
+  }
+
+  function cardsOpen(view: PlayerView): boolean {
+    return revealing(view) || (handEnded(view) && !review);
+  }
 
   function revealing(view: PlayerView): boolean {
     if (view.phase !== 'fimDeMao' && view.phase !== 'fimDePartida') return false;
@@ -1638,8 +1686,13 @@ export function createTable(controller: TableController, options: TableOptions):
     root.classList.toggle('with-palette', palette !== null);
     const modal = endModal(view);
     if (!modal) shownModal = '';
+    if (!handEnded(view)) hiddenModal = '';
+    root.classList.toggle('reveal-done', handEnded(view) && !revealing(view));
+    const endBar = modal?.classList.contains('end-bar') === true;
+    if (modal && endBar) dock.prepend(modal);
+    root.classList.toggle('hands-open', cardsOpen(view) && !review);
     const scrolls = SCROLL_KEEP.map((selector) => root.querySelector<HTMLElement>(selector)?.scrollTop ?? 0);
-    root.replaceChildren(phone || review ? '' : topBar(view), felt, dock, palette ?? '', toastElement ?? '', modal ?? '');
+    root.replaceChildren(phone || review ? '' : topBar(view), felt, dock, palette ?? '', toastElement ?? '', modal && !endBar ? modal : '');
     SCROLL_KEEP.forEach((selector, index) => {
       const element = root.querySelector<HTMLElement>(selector);
       if (element && scrolls[index]) element.scrollTop = scrolls[index];
@@ -1647,6 +1700,7 @@ export function createTable(controller: TableController, options: TableOptions):
     fitHand();
     fitMelds();
     fitSeats();
+    fitRevealed();
     const plan = motionPlan(view);
     watchPenalty(view);
     if (!motion) stopAnimations();
@@ -1675,6 +1729,7 @@ export function createTable(controller: TableController, options: TableOptions):
     fitHand();
     fitMelds();
     fitSeats();
+    fitRevealed();
   });
   observer.observe(root);
   controller.subscribe(render);
