@@ -99,7 +99,8 @@ function sections(rules: RuleSet, seats: number): Section[] {
       items: [
         'Cartas nos jogos: 3 a 7 valem 5, 8 a K valem 10, Ás vale 15, 2 vale 10 e joker vale 20.',
         'Somam-se os bônus de canastras e batida.',
-        'Descontam-se as cartas que sobraram na mão e 100 pontos de quem não pegou o morto.',
+        'Quando alguém bate, descontam-se as cartas que sobraram na mão. Se o monte acaba sem ninguém bater, a mão não desconta.',
+        'Quem não pegou o morto perde 100 pontos.',
       ],
     },
   ];

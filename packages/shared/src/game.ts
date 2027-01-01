@@ -536,7 +536,7 @@ export function scoreTeam(state: GameState, team: number, batida: number | null)
   const canastroes = count('canastrao');
   const canastroesReais = count('canastraoReal');
   const bonusCanastras = kinds.reduce((sum, kind) => sum + (kind ? CANASTRA_BONUS[kind] : 0), 0);
-  const mao = -teamSeats(state, team).reduce((sum, seat) => sum + state.hands[seat].reduce((acc, card) => acc + cardPoints(card), 0), 0);
+  const mao = batida === null ? 0 : -teamSeats(state, team).reduce((sum, seat) => sum + state.hands[seat].reduce((acc, card) => acc + cardPoints(card), 0), 0);
   const morto = state.mortoTaken[team] ? 0 : -100;
   const bonus = batida === team ? 100 : 0;
   return {

@@ -90,7 +90,7 @@ Vale para o jogo que usa o 2 do mesmo naipe como coringa e, depois, é completad
 - Assim que alguém compra a última carta do monte, um morto que ainda está na mesa vira o novo monte na hora. Quem comprou já não pode mais pegar esse morto, nem se ficar sem cartas nessa mesma vez. Se esse monte acabar de novo e ainda houver outro morto, ele também vira monte.
 - Morto que virou monte não pode mais ser pego.
 - **Sem morto na mesa, a dupla que não pegou também pode bater**, desde que tenha canastra limpa. Ela recebe os 100 da batida, mas continua perdendo 100 por não ter pegado o morto.
-- Se não sobrar morto nenhum, a mão termina sem batida.
+- Se não sobrar morto nenhum, a mão termina sem batida. Nesse caso, ninguém perde pontos pelas cartas que ficaram na mão.
 
 ## Pontuação da mão (por dupla)
 
@@ -109,7 +109,7 @@ Vale para o jogo que usa o 2 do mesmo naipe como coringa e, depois, é completad
   - canastra suja: +100
   - batida: +100
 - **Descontos:**
-  - cartas que sobraram na mão de cada jogador da dupla, com os mesmos valores
+  - cartas que sobraram na mão de cada jogador da dupla, com os mesmos valores, só quando alguém bate
   - −100 se a dupla não pegou o morto
 
 ## Fim da partida

@@ -8,7 +8,7 @@ const RESUMO: [string, string][] = [
   ['Guarde o duque.', 'Ele serve para bater, pegar o morto ou fechar canastra.'],
   ['Dê uma volta antes de sujar.', 'O parceiro pode ter a carta que falta.'],
   ['Olhe os jogos deles antes de descartar.', 'Carta que encaixa para eles é presente.'],
-  ['Perto do fim, esvazie a mão.', 'Carta parada desconta, e duque parado também.'],
+  ['Perto do fim, esvazie a mão.', 'Se alguém bater, carta parada desconta, e duque parado também.'],
 ];
 
 const DESCARTE: { cartas: string[]; nome: string; motivo: string }[] = [

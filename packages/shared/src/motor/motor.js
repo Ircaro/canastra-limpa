@@ -104,7 +104,7 @@ function act(g,a){
 }
 function score(g){return[0,1].map(t=>{
   let mesa=0,can=0,mao=0;for(const m of g.m[t]){mesa+=m.pts;can+=m.b}
-  for(const p of[t,t+2])for(const c of g.h[p])mao-=PT[c];
+  if(!g.over||g.bat>=0)for(const p of[t,t+2])for(const c of g.h[p])mao-=PT[c];
   const bat=g.bat===t?100:0,mor=g.took[t]?0:-100;return{mesa,can,mao,bat,mor,tot:mesa+can+mao+bat+mor}})}
 
 // ---------- Estratégia ----------

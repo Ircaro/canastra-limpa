@@ -354,6 +354,21 @@ describe('fim do monte e pontuação', () => {
     expect(state.history[0].batida).toBeNull();
   });
 
+  it('sem batida, ninguém perde pontos pelas cartas que ficaram na mão', () => {
+    const state = table();
+    state.mortoTaken = [true, false];
+    state.mortos = [];
+    state.monte = [card(10)];
+    applyAction(state, 0, { type: 'comprar' });
+    applyAction(state, 0, { type: 'descartar', card: state.hands[0][0].id });
+    const [mao] = state.history;
+    expect(mao.batida).toBeNull();
+    expect(state.hands.flat().length).toBeGreaterThan(0);
+    expect(mao.teams.map((team) => team.mao)).toEqual([0, 0]);
+    expect(mao.teams.map((team) => team.total)).toEqual([0, -100]);
+    expect(scoreTeam(state, 0, 1).mao).toBeLessThan(0);
+  });
+
   it('soma cartas, canastras e descontos conforme as regras', () => {
     const state = table();
     state.mortoTaken = [true, false];

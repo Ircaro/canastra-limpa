@@ -296,14 +296,18 @@ export function createTable(controller: TableController, options: TableOptions):
     perform({ type: 'adicionar', meld: meld.id, cards: [...selection] });
   }
 
-  function revealedCards(cards: readonly Card[], peek = false): HTMLElement {
+  function handsCount(view: PlayerView): boolean {
+    return !handEnded(view) || view.history[view.history.length - 1]?.batida !== null;
+  }
+
+  function revealedCards(cards: readonly Card[], peek = false, costs = true): HTMLElement {
     return el(
       'div',
       peek ? 'revealed peek' : 'revealed',
       ...cards.map((card, index) => {
         const face = cardElement(card);
         face.classList.add('rv-face');
-        const item = el('div', 'revealed-card', el('div', 'rv-inner', cardBack('rv-back'), face), peek ? null : el('span', 'deduct', `-${cardPoints(card)}`));
+        const item = el('div', 'revealed-card', el('div', 'rv-inner', cardBack('rv-back'), face), peek || !costs ? null : el('span', 'deduct', `-${cardPoints(card)}`));
         item.style.setProperty('--i', String(index));
         return item;
       }),
@@ -315,17 +319,18 @@ export function createTable(controller: TableController, options: TableOptions):
     const count = seatHold.get(seat) ?? view.handCounts[seat];
     const shown = cardsOpen(view) ? view.revealed?.[seat] ?? null : null;
     const peek = watching && !shown && !phoneQuery.matches && !shortQuery.matches ? view.revealed?.[seat] ?? null : null;
+    const costs = handsCount(view);
     const backs = shown
-      ? revealedCards(review ? shown : sortHand(shown, sortMode))
+      ? revealedCards(review ? shown : sortHand(shown, sortMode), false, costs)
       : peek
         ? revealedCards(sortHand(peek, sortMode), true)
         : el('div', 'backs', ...Array.from({ length: count }, () => cardBack('mini')), el('span', 'pile-badge', String(count)));
     backs.style.setProperty('--count', String(Math.max(shown ? 2 : 1, shown ? shown.length : count)));
     if (!shown) backs.dataset.anchor = `hand-${seat}`;
-    const lost = shown ? shown.reduce((sum, card) => sum + cardPoints(card), 0) : 0;
+    const lost = shown && costs ? shown.reduce((sum, card) => sum + cardPoints(card), 0) : 0;
     const name = el('span', 'seat-name', controller.names[seat]);
     const tags = el('span', 'seat-tags', controller.bots[seat] ? el('span', 'tag', 'bot') : null, team === myTeam && (!watching || review) ? el('span', 'tag team-us', 'parceiro') : null);
-    const countLabel = shown ? el('span', 'seat-count lost', lost > 0 ? `-${lost} pontos` : 'sem cartas') : el('span', 'seat-count', plural(count, 'carta', 'cartas'));
+    const countLabel = shown ? el('span', 'seat-count lost', lost > 0 ? `-${lost} pontos` : shown.length > 0 ? 'sem desconto' : 'sem cartas') : el('span', 'seat-count', plural(count, 'carta', 'cartas'));
     const avatar = el('span', 'avatar', el('span', 'avatar-initial', (controller.names[seat] || '?').slice(0, 1).toUpperCase()), el('span', 'avatar-count', shown ? (lost > 0 ? `-${lost}` : '0') : String(count)));
     const element = el('div', `seat seat-${position} team-${team === myTeam ? 'us' : 'them'}${shown ? ' revealing' : ''}`, avatar, el('div', 'seat-head', name, tags), backs, countLabel);
     const active = view.turn === seat && (view.phase === 'comprar' || view.phase === 'jogar');
@@ -581,7 +586,7 @@ export function createTable(controller: TableController, options: TableOptions):
       if (!showing && picked.has(card.id)) element.classList.add('picked');
       if (!showing && playing(view) && lockedByLixo(view, card)) element.classList.add('picked', 'locked');
       if (!showing && options.tipIds?.().includes(card.id)) element.classList.add('dica');
-      if (showing) element.append(el('span', 'deduct', `-${cardPoints(card)}`));
+      if (showing && handsCount(view)) element.append(el('span', 'deduct', `-${cardPoints(card)}`));
       element.tabIndex = 0;
       element.setAttribute('role', 'button');
       element.setAttribute('aria-pressed', String(selection.has(card.id)));
