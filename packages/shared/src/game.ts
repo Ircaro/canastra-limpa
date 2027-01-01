@@ -483,6 +483,8 @@ export function applyAction(state: GameState, seat: number, action: Action): Act
 }
 
 export const EVENT_PAUSE_MS = 2300;
+/** Tempo com o monte vazio à vista, antes de o morto ir para lá. */
+export const MONTE_EMPTY_MS = 900;
 
 export const LIXO_PAUSE_MS = 1000;
 export const LIXO_CARD_PAUSE_MS = 55;
@@ -501,7 +503,8 @@ export function lixoPause(count: number): number {
 export function eventPause(state: Pick<GameState, 'log' | 'monte' | 'rules'>, fresh: number): number {
   if (fresh <= 0) return 0;
   return state.log.slice(-Math.min(fresh, state.log.length)).reduce((sum, entry) => {
-    if (entry.type === 'morto' || (entry.type === 'monteVazio' && state.monte.length > 0)) return sum + EVENT_PAUSE_MS;
+    if (entry.type === 'morto') return sum + EVENT_PAUSE_MS;
+    if (entry.type === 'monteVazio' && state.monte.length > 0) return sum + MONTE_EMPTY_MS + EVENT_PAUSE_MS;
     if (entry.type === 'pegarLixo' && state.rules.lixo === 'fechado') return sum + lixoPause(entry.count);
     if (entry.type === 'baixar' || entry.type === 'adicionar') return sum + meldPause(entry.count);
     return sum;

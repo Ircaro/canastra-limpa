@@ -568,8 +568,39 @@ body {
 }
 
 .tag.morto-ok {
-  background: rgba(242, 193, 78, 0.2);
-  color: var(--gold);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 7px;
+  background: linear-gradient(180deg, #ffd77a, #eeb23a);
+  color: #2b1c02;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+  --card-w: 14px;
+}
+
+.tag.morto-ok .stack.mortos {
+  padding-inline: 0;
+}
+
+.tag.morto-ok .stack.mortos.two {
+  padding-inline: 3px;
+}
+
+.table.phone .zone-head {
+  gap: 4px;
+}
+
+.table.phone .zone-head .tag {
+  padding-inline: 6px;
+  font-size: 0.6rem;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.tag.morto-ok .card {
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
 }
 
 .tag.vulneravel {
@@ -3189,8 +3220,7 @@ html {
 }
 
 .stack.mortos .card.crossed {
-  rotate: 90deg;
-  transform: none;
+  transform: rotate(90deg);
 }
 
 .stack.mortos {

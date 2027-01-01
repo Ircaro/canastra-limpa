@@ -1,4 +1,4 @@
-import { isVulnerable, lockedByLixo, needsOpening, openingPoints, metaLabel, CANASTRA_BONUS, CANASTRA_SIZE, arrangeSequence, canastraKind, cardPoints, extendMeld, isWild, type CanastraKind, tablePoints, teamOf, type Action, type Card, type HandResult, type LastAction, type Meld, type PlayerView, type Suit } from '@canastra/shared';
+import { MONTE_EMPTY_MS, isVulnerable, lockedByLixo, needsOpening, openingPoints, metaLabel, CANASTRA_BONUS, CANASTRA_SIZE, arrangeSequence, canastraKind, cardPoints, extendMeld, isWild, type CanastraKind, tablePoints, teamOf, type Action, type Card, type HandResult, type LastAction, type Meld, type PlayerView, type Suit } from '@canastra/shared';
 import { play, snapshot, stopAnimations } from './animate';
 import { SUIT_ORDER, cardBack, cardElement, insertCards, sortHand, type SortMode } from './cards';
 import { button, el } from './dom';
@@ -396,6 +396,16 @@ export function createTable(controller: TableController, options: TableOptions):
     return element;
   }
 
+  /** O primeiro morto em pé; o segundo, deitado por cima. */
+  function mortoCards(count: number): HTMLElement {
+    return el('div', `stack mortos${count > 1 ? ' two' : ''}`, cardBack(), count > 1 ? cardBack('crossed') : null);
+  }
+
+  function mortoTag(count: number): HTMLElement | null {
+    if (count <= 0) return null;
+    return el('span', 'tag morto-ok', mortoCards(count), count > 1 ? 'Pegou 2 mortos' : 'Pegou 1 morto');
+  }
+
   function meldZone(view: PlayerView, team: number): HTMLElement {
     const melds = view.melds.filter((meld) => meld.team === team);
     const label = watching
@@ -409,7 +419,7 @@ export function createTable(controller: TableController, options: TableOptions):
         : view.seats === 4
           ? 'Jogos da outra dupla'
           : 'Jogos do adversário';
-    const morto = view.mortoCount[team] > 0 ? el('span', 'tag morto-ok', view.mortoCount[team] > 1 ? 'pegou os 2 mortos' : 'pegou o morto') : null;
+    const morto = mortoTag(view.mortoCount[team]);
     const ours = team === myTeam;
     const items = melds.map((meld) => meldElement(view, meld));
     const withTop = choosingMeld && myTurn(view) && view.phase === 'comprar' && view.lixo.length > 0;
@@ -473,7 +483,10 @@ export function createTable(controller: TableController, options: TableOptions):
   function centerElement(view: PlayerView): HTMLElement {
     const drawing = myTurn(view) && view.phase === 'comprar';
     const discarding = playing(view) && selection.size === 1;
-    const monte = pile('Monte', view.monteCount === 0 ? el('div', 'card empty', 'vazio') : el('div', 'stack', cardBack()), plural(view.monteCount, 'carta', 'cartas'), () => clickMonte(controller.view()), drawing, view.monteCount);
+    // enquanto o morto não chega, o monte que acabou aparece vazio e o morto continua no lugar dele
+    const monteCount = monteHold > 0 ? 0 : view.monteCount;
+    const mortosLeft = view.mortosLeft + mortoHold;
+    const monte = pile('Monte', monteCount === 0 ? el('div', 'card empty', 'vazio') : el('div', 'stack', cardBack()), plural(monteCount, 'carta', 'cartas'), () => clickMonte(controller.view()), drawing && monteHold === 0, monteCount);
     const closed = view.rules.lixo === 'fechado';
     const visible = closed ? view.lixo.slice(-2) : view.lixo;
     const lixoCards = visible.map((card, index) => cardElement(card, { selected: closed && choosingMeld && index === visible.length - 1 }));
@@ -483,7 +496,7 @@ export function createTable(controller: TableController, options: TableOptions):
         ? el('div', 'card empty', 'vazio')
         : el('div', 'lixo-wrap', el('div', `lixo-cards${expanded ? ' open' : ''}`, ...lixoCards));
     const lixo = pile('Lixo', lixoContent, plural(view.lixo.length, 'carta', 'cartas'), () => clickLixo(controller.view()), (drawing && view.lixo.length > 0) || discarding || lixoOpen, view.lixo.length);
-    const mortos = pile('Mortos', view.mortosLeft === 0 ? el('div', 'card empty', 'vazio') : el('div', 'stack mortos', cardBack(), ...(view.mortosLeft > 1 ? [cardBack('crossed')] : [])), view.mortosLeft === 0 ? 'nenhum' : `${view.mortosLeft} na mesa`, null, false, view.mortosLeft);
+    const mortos = pile('Mortos', mortosLeft === 0 ? el('div', 'card empty', 'vazio') : mortoCards(mortosLeft), mortosLeft === 0 ? 'nenhum' : `${mortosLeft} na mesa`, null, false, mortosLeft);
     return el('section', 'center', monte, lixo, mortos);
   }
 
@@ -716,6 +729,8 @@ export function createTable(controller: TableController, options: TableOptions):
   let mortoArrivingUntil = 0;
   let mortoBlockUntil = 0;
   const seatHold = new Map<number, number>();
+  let monteHold = 0;
+  let mortoHold = 0;
   let blockReason = 'Aguarde o morto chegar.';
   let popHand = false;
 
@@ -810,8 +825,9 @@ export function createTable(controller: TableController, options: TableOptions):
     }, SPREAD_CARD_MS + Math.max(0, spots.length - 1) * SPREAD_STAGGER_MS + 30);
   }
 
-  function mortoFlight(label: string, target: string, landing: SoundName, onLand?: () => void): void {
+  function mortoFlight(label: string, target: string, landing: SoundName, onLand?: () => void, onStart?: () => void): void {
     schedule(EVENT_MS, () => {
+      onStart?.();
       const from = anchorRect('mortos');
       if (!from) {
         onLand?.();
@@ -924,9 +940,15 @@ export function createTable(controller: TableController, options: TableOptions):
 
   function holdMortoSeats(view: PlayerView): void {
     const fresh = view.actions - lastActions;
+    if (fresh < 0 || view.handNumber !== lastHandNumber) monteHold = mortoHold = 0;
     if (lastActions < 0 || !mounted || fresh <= 0) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     for (const entry of view.log.slice(-Math.min(fresh, view.log.length))) {
       if (entry.type === 'morto' && entry.seat !== me) seatHold.set(entry.seat, 0);
+      if (entry.type === 'monteVazio' && view.monteCount > 0 && !calm) {
+        monteHold++;
+        mortoHold++;
+      }
     }
   }
 
@@ -960,7 +982,20 @@ export function createTable(controller: TableController, options: TableOptions):
         blockReason = 'Aguarde o morto chegar.';
       } else if (entry.type === 'monteVazio') {
         if (view.monteCount > 0) {
-          mortoFlight('O morto virou monte', 'monte', 'mortoMonte');
+          schedule(MONTE_EMPTY_MS, () => undefined);
+          mortoFlight(
+            'O morto virou monte',
+            'monte',
+            'mortoMonte',
+            () => {
+              monteHold = Math.max(0, monteHold - 1);
+              render(false);
+            },
+            () => {
+              mortoHold = Math.max(0, mortoHold - 1);
+              render(false);
+            },
+          );
           mortoBlockUntil = eventsBusyUntil;
           blockReason = 'Aguarde o morto virar monte.';
         }
@@ -1056,6 +1091,7 @@ export function createTable(controller: TableController, options: TableOptions):
     base = (base + 1) % seats;
     myTeam = teamOf(base);
     seatHold.clear();
+    monteHold = mortoHold = 0;
     rotating = true;
     sound.play('select');
     render();
@@ -1621,7 +1657,9 @@ export function createTable(controller: TableController, options: TableOptions):
     const newHand = view.handNumber !== lastHandNumber;
     lastLogKey = key;
     lastHandNumber = view.handNumber;
-    const latest = changed ? view.log[view.log.length - 1] : undefined;
+    // o monte acabar é consequência da jogada anterior: a carta comprada ou descartada é que se move
+    const last = view.log[view.log.length - 1];
+    const latest = changed ? (last?.type === 'monteVazio' ? view.log[view.log.length - 2] ?? last : last) : undefined;
     const actor = latest && latest.seat !== null ? latest.seat : null;
     const owner = watching ? base : me;
     playSounds(view, latest, newHand);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { DEFAULT_RULES, applyAction, arrangeSequence, createGame, type Card, type Suit } from '../src';
+import { DEFAULT_RULES, EVENT_PAUSE_MS, MONTE_EMPTY_MS, applyAction, arrangeSequence, createGame, eventPause, type Card, type Suit } from '../src';
 
 const card = (rank: number, suit: Suit): Card => ({ id: ['espadas', 'copas', 'paus', 'ouros'].indexOf(suit) * 13 + rank - 1, rank, suit }) as Card;
 const run = (from: number, to: number, suit: Suit) => Array.from({ length: to - from + 1 }, (_, i) => card(from + i, suit));
@@ -34,4 +34,13 @@ it('com canastra limpa, aceita uma carta e depois a outra, em qualquer ordem', (
     for (const rank of ordem) expect(rank === 2 ? encaixa(state, card(2, 'paus'), 1) : encaixa(state, card(5, 'espadas'), 2)).toEqual({ ok: true });
     expect(state.mortoCount[0]).toBe(2);
   }
+});
+
+it('quando a última carta do monte sai, o jogo espera o monte vazio aparecer e o morto chegar', () => {
+  const state = createGame(4, DEFAULT_RULES, 1);
+  state.monte = state.monte.slice(0, 1);
+  const antes = state.actions;
+  expect(applyAction(state, state.turn, { type: 'comprar' }).ok).toBe(true);
+  expect(state.monte).toHaveLength(11);
+  expect(eventPause(state, state.actions - antes)).toBe(MONTE_EMPTY_MS + EVENT_PAUSE_MS);
 });
