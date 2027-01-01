@@ -27,7 +27,7 @@ export function cardElement(card: Card, options: { wild?: boolean; selected?: bo
   if (options.selected) classes.push('selected');
   const label = joker ? 'JK' : rankLabel(card.rank);
   const symbol = joker ? '★' : suitSymbol(card.suit);
-  const element = el('div', classes.join(' '), el('span', 'corner', el('b', label === '10' ? 'ten' : 'AQK'.includes(label) ? 'wide' : '', label), el('i', '', symbol)));
+  const element = el('div', classes.join(' '), el('span', 'corner', el('b', label === '10' ? 'ten' : '', label), el('i', '', symbol)));
   element.dataset.id = String(card.id);
   element.setAttribute('aria-label', cardName(card));
   return element;
