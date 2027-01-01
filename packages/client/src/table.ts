@@ -1,4 +1,4 @@
-import { MONTE_EMPTY_MS, isVulnerable, lockedByLixo, needsOpening, openingPoints, metaLabel, CANASTRA_BONUS, CANASTRA_SIZE, arrangeSequence, canastraKind, cardPoints, extendMeld, isWild, type CanastraKind, tablePoints, teamOf, type Action, type Card, type HandResult, type LastAction, type Meld, type PlayerView, type Suit } from '@canastra/shared';
+import { MONTE_EMPTY_MS, isVulnerable, lockedByLixo, needsOpening, openingPoints, metaLabel, CANASTRA_BONUS, CANASTRA_SIZE, arrangeSequence, canastraKind, cardPoints, extendMeld, isWild, rankLabel, type CanastraKind, tablePoints, teamOf, type Action, type Card, type HandResult, type LastAction, type Meld, type PlayerView, type Suit } from '@canastra/shared';
 import { play, snapshot, stopAnimations } from './animate';
 import { SUIT_ORDER, cardBack, cardElement, insertCards, sortHand, type SortMode } from './cards';
 import { button, el } from './dom';
@@ -104,6 +104,7 @@ export function createTable(controller: TableController, options: TableOptions):
   let toast: { text: string; until: number } | null = null;
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
+  let zoomed: number | null = null;
 
   const watching = controller.spectator === true;
   let base = controller.seat;
@@ -283,17 +284,61 @@ export function createTable(controller: TableController, options: TableOptions):
         return;
       }
     }
-    if (!myTurn(view) || meld.team !== myTeam) return;
-    if (view.phase === 'comprar' && choosingMeld) {
+    const picking = view.phase === 'comprar' && choosingMeld;
+    if (!myTurn(view) || meld.team !== myTeam || (selection.size === 0 && !picking)) {
+      zoomed = meld.id;
+      sound.play('select');
+      render(false);
+      return;
+    }
+    if (picking) {
       perform({ type: 'pegarLixo', meld: meld.id, cards: [...selection] });
       return;
     }
     if (view.phase !== 'jogar') return;
-    if (selection.size === 0) {
-      notify('Selecione as cartas da mão que vão entrar nesse jogo.');
-      return;
-    }
     perform({ type: 'adicionar', meld: meld.id, cards: [...selection] });
+  }
+
+  function closeZoom(): void {
+    zoomed = null;
+    render(false);
+  }
+
+  /** O jogo tocado, com as cartas grandes e inteiras. Um toque em qualquer lugar fecha. */
+  function zoomElement(view: PlayerView): HTMLElement | null {
+    const meld = zoomed === null ? undefined : view.melds.find((item) => item.id === zoomed);
+    if (!meld || handEnded(view)) {
+      zoomed = null;
+      return null;
+    }
+    const special = canastraKind(meld.cards, meld.wild);
+    const points = meld.cards.reduce((sum, card) => sum + cardPoints(card), 0) + (special ? CANASTRA_BONUS[special] : 0);
+    const cards = meld.cards.map((card) => {
+      const element = cardElement(card);
+      delete element.dataset.id;
+      if (card.id === meld.wild) element.classList.add('zoom-wild');
+      return element;
+    });
+    const at = meld.cards.findIndex((card) => card.id === meld.wild);
+    const anchor = meld.cards.findIndex((card, index) => index !== at && card.rank !== 1);
+    const place = at < 0 || anchor < 0 ? null : rankLabel((((meld.cards[anchor].rank - anchor + at - 1) % 13) + 13) % 13 + 1);
+    const panel = el(
+      'div',
+      'zoom-panel',
+      el('strong', '', special ? CANASTRA_NAMES[special] : 'Jogo'),
+      el('span', 'muted', `${plural(meld.cards.length, 'carta', 'cartas')}, ${points} pontos na mesa`),
+      el('div', 'zoom-cards', ...cards),
+      place ? el('span', 'muted', `O ${meld.cards[at].rank === 2 ? '2' : 'joker'} marcado está no lugar do ${place}.`) : null,
+      button('Fechar', 'button secondary small', closeZoom),
+    );
+    const back = el('div', 'meld-zoom', panel);
+    back.setAttribute('role', 'dialog');
+    back.setAttribute('aria-label', 'Jogo ampliado');
+    back.addEventListener('click', (event) => {
+      event.stopPropagation();
+      closeZoom();
+    });
+    return back;
   }
 
   function handsCount(view: PlayerView): boolean {
@@ -329,12 +374,17 @@ export function createTable(controller: TableController, options: TableOptions):
     if (!shown) backs.dataset.anchor = `hand-${seat}`;
     const lost = shown && costs ? shown.reduce((sum, card) => sum + cardPoints(card), 0) : 0;
     const name = el('span', 'seat-name', controller.names[seat]);
-    const tags = el('span', 'seat-tags', controller.bots[seat] ? el('span', 'tag', 'bot') : null, team === myTeam && (!watching || review) ? el('span', 'tag team-us', 'parceiro') : null);
+    const away = controller.away?.[seat];
+    const tags = el('span', 'seat-tags', away ? el('span', 'tag seat-out', away === 'caiu' ? 'sem conexão' : away === 'saiu' ? 'saiu' : 'caiu') : null, controller.bots[seat] ? el('span', 'tag', 'bot') : null, team === myTeam && (!watching || review) ? el('span', 'tag team-us', 'parceiro') : null);
     const countLabel = shown ? el('span', 'seat-count lost', lost > 0 ? `-${lost} pontos` : shown.length > 0 ? 'sem desconto' : 'sem cartas') : el('span', 'seat-count', plural(count, 'carta', 'cartas'));
     const avatar = el('span', 'avatar', el('span', 'avatar-initial', (controller.names[seat] || '?').slice(0, 1).toUpperCase()), el('span', 'avatar-count', shown ? (lost > 0 ? `-${lost}` : '0') : String(count)));
     const element = el('div', `seat seat-${position} team-${team === myTeam ? 'us' : 'them'}${shown ? ' revealing' : ''}`, avatar, el('div', 'seat-head', name, tags), backs, countLabel);
     const active = view.turn === seat && (view.phase === 'comprar' || view.phase === 'jogar');
     if (active) element.classList.add('active');
+    if (away) {
+      element.classList.add('away');
+      avatar.append(el('span', 'avatar-away', away === 'caiu' ? 'caiu' : 'bot'));
+    }
     if (controller.turnTimer !== undefined) element.append(active && controller.turnTimer ? timerBar(controller.turnTimer) : el('div', 'turn-bar idle'));
     element.dataset.anchor = `seat-${seat}`;
     return element;
@@ -1738,7 +1788,7 @@ export function createTable(controller: TableController, options: TableOptions):
     if (modal && endBar) dock.prepend(modal);
     root.classList.toggle('hands-open', cardsOpen(view) && !review);
     const scrolls = SCROLL_KEEP.map((selector) => root.querySelector<HTMLElement>(selector)?.scrollTop ?? 0);
-    root.replaceChildren(phone || review ? '' : topBar(view), felt, dock, palette ?? '', toastElement ?? '', modal && !endBar ? modal : '');
+    root.replaceChildren(phone || review ? '' : topBar(view), felt, dock, palette ?? '', zoomElement(view) ?? '', toastElement ?? '', modal && !endBar ? modal : '');
     SCROLL_KEEP.forEach((selector, index) => {
       const element = root.querySelector<HTMLElement>(selector);
       if (element && scrolls[index]) element.scrollTop = scrolls[index];
@@ -1758,6 +1808,7 @@ export function createTable(controller: TableController, options: TableOptions):
   }
 
   function onKey(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && zoomed !== null) return closeZoom();
     if (event.key !== 'Escape' || (selection.size === 0 && !choosingMeld && !lixoOpen)) return;
     if (document.querySelector('.rules-modal')) return;
     if (lixoOpen) lixoOpen = false;

@@ -18,6 +18,8 @@ export interface SeatInfo {
   human: boolean;
   connected: boolean;
   ready: boolean;
+  /** Quem está fora da partida: caiu há pouco, caiu e um bot assumiu, ou saiu (o bot assume na hora). */
+  away?: 'caiu' | 'bot' | 'saiu';
 }
 
 export type ClientMessage =
@@ -31,6 +33,7 @@ export type ClientMessage =
   | { type: 'action'; action: Action }
   | { type: 'nextHand' }
   | { type: 'restart' }
+  | { type: 'leave' }
   | { type: 'pong' }
   | { type: 'eco'; t: number }
   | { type: 'chat'; text: string }
@@ -167,6 +170,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'start':
     case 'nextHand':
     case 'restart':
+    case 'leave':
     case 'pong':
       return { type: message.type };
     default:

@@ -36,6 +36,7 @@ interface Occupant {
   ready: boolean;
   voted: boolean;
   offlineSince: number | null;
+  left: boolean;
   said: number[];
 }
 
@@ -81,6 +82,7 @@ export class Room {
   private mortoKey = '';
   private blind = false;
   private autoSeat: number | null = null;
+  private presenceKey = '';
   private lastHumanAt = now();
   private lastPing = now();
 
@@ -98,9 +100,12 @@ export class Room {
     const existing = token ? this.seats.findIndex((occupant) => occupant?.token === token) : -1;
     if (existing >= 0) {
       const occupant = this.seats[existing] as Occupant;
+      const replaced = this.offlineTooLong(occupant) || !this.someoneHere();
       occupant.socket?.close();
       occupant.socket = socket;
       occupant.offlineSince = null;
+      occupant.left = false;
+      if (replaced) this.restartClock(existing);
       if (name) occupant.name = name;
       this.afterPresenceChange();
       this.sendChatLog(socket);
@@ -123,7 +128,7 @@ export class Room {
   }
 
   private sit(guest: { socket: Socket; name: string; said?: number[] }, seat: number): { seat: number; token: string } {
-    const occupant: Occupant = { token: randomBytes(18).toString('base64url'), name: guest.name || `Jogador ${seat + 1}`, socket: guest.socket, ready: false, voted: false, offlineSince: null, said: guest.said ?? [] };
+    const occupant: Occupant = { token: randomBytes(18).toString('base64url'), name: guest.name || `Jogador ${seat + 1}`, socket: guest.socket, ready: false, voted: false, offlineSince: null, left: false, said: guest.said ?? [] };
     this.seats[seat] = occupant;
     if (!this.seats[this.host]) this.host = seat;
     this.afterPresenceChange();
@@ -146,7 +151,41 @@ export class Room {
     this.afterPresenceChange();
   }
 
+  /** Saiu pelo botão: na partida, o bot assume na hora, sem esperar a pessoa reconectar. */
+  private leave(socket: Socket): void {
+    const seat = this.seatOf(socket);
+    if (seat < 0 || this.status === 'lobby') return this.detach(socket);
+    const occupant = this.seats[seat] as Occupant;
+    occupant.socket = null;
+    occupant.offlineSince = now();
+    occupant.left = true;
+    this.afterPresenceChange();
+  }
+
+  /** Quem volta no meio da própria vez, com o bot já no lugar, recebe o tempo inteiro de novo. */
+  private restartClock(seat: number): void {
+    const state = this.state;
+    if (!state || (state.phase !== 'comprar' && state.phase !== 'jogar')) return;
+    if (state.turn !== seat && this.someoneElseHere(seat)) return;
+    if (state.turn === seat) this.autoSeat = null;
+    this.turnTotal = state.cego ? MORTO_TURN_MS : TURN_MS;
+    this.deadline = now() + this.turnTotal;
+  }
+
+  private someoneHere(): boolean {
+    return this.seats.some((occupant) => occupant?.socket);
+  }
+
+  private someoneElseHere(seat: number): boolean {
+    return this.seats.some((occupant, index) => index !== seat && occupant?.socket);
+  }
+
   handle(socket: Socket, message: ClientMessage): void {
+    if (message.type === 'leave') {
+      this.leave(socket);
+      socket.close();
+      return;
+    }
     const spectator = this.spectatorOf(socket);
     if (message.type === 'chat' || message.type === 'sticker') {
       const seat = spectator ? -1 : this.seatOf(socket);
@@ -257,7 +296,11 @@ export class Room {
         this.broadcastRoom();
       }
     }
-    const anyone = this.seats.some((occupant) => occupant?.socket);
+    if (this.status === 'playing' && this.awayKey() !== this.presenceKey) {
+      this.broadcastRoom();
+      this.broadcastState();
+    }
+    const anyone = this.someoneHere();
     if (anyone) this.lastHumanAt = time;
     else if (time - this.lastHumanAt > EMPTY_ROOM_MS || this.seats.every((occupant) => occupant === null)) {
       this.stop();
@@ -293,7 +336,16 @@ export class Room {
   }
 
   private offlineTooLong(occupant: Occupant): boolean {
-    return !occupant.socket && occupant.offlineSince !== null && now() - occupant.offlineSince >= OFFLINE_GRACE_MS;
+    return !occupant.socket && (occupant.left || (occupant.offlineSince !== null && now() - occupant.offlineSince >= OFFLINE_GRACE_MS));
+  }
+
+  private away(occupant: Occupant | null): SeatInfo['away'] {
+    if (!occupant || occupant.socket) return undefined;
+    return occupant.left ? 'saiu' : this.offlineTooLong(occupant) ? 'bot' : 'caiu';
+  }
+
+  private awayKey(): string {
+    return this.seats.map((occupant) => this.away(occupant) ?? '').join();
   }
 
   private isBot(seat: number): boolean {
@@ -395,7 +447,7 @@ export class Room {
 
   private checkVotes(): void {
     const state = this.state;
-    if (!state || state.phase !== 'fimDeMao') return;
+    if (!state || state.phase !== 'fimDeMao' || !this.someoneHere()) return;
     const pending = this.seats.some((occupant) => occupant?.socket && !occupant.voted);
     if (pending) {
       this.broadcastState();
@@ -441,6 +493,7 @@ export class Room {
     this.clearTimers();
     const state = this.state;
     if (!state || (state.phase !== 'comprar' && state.phase !== 'jogar')) return;
+    if (!this.someoneHere()) return; // todos saíram: a partida espera alguém voltar
     const seat = state.turn;
     if (this.isBot(seat)) {
       const view = viewFor(state, seat);
@@ -481,6 +534,7 @@ export class Room {
     if (occupant && !occupant.socket && occupant.offlineSince !== null) {
       this.graceTimer = setTimeout(() => {
         this.graceTimer = null;
+        this.broadcastRoom();
         this.broadcastState();
         this.schedule();
       }, Math.max(0, occupant.offlineSince + OFFLINE_GRACE_MS - now()));
@@ -493,11 +547,13 @@ export class Room {
       human: occupant !== null,
       connected: Boolean(occupant?.socket),
       ready: occupant?.ready ?? false,
+      ...(occupant && !occupant.socket ? { away: this.away(occupant) } : {}),
     }));
   }
 
   private broadcastRoom(): void {
     const seats = this.seatInfos();
+    this.presenceKey = this.awayKey();
     const message = { type: 'room' as const, room: this.code, status: this.status, host: this.host, seats, seatsCount: this.seats.length, rules: this.rules, watching: this.spectators.size };
     this.seats.forEach((occupant, seat) => {
       if (occupant?.socket) this.send(occupant.socket, { ...message, you: seat, ...(this.password ? { password: this.password } : {}) });

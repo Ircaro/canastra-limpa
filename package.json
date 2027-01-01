@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "npm run dev -w @canastra/client",
     "build": "npm run build -w @canastra/client",
-    "test": "npm run test -w @canastra/shared && npm run test -w @canastra/client",
+    "test": "npm run test -w @canastra/shared && npm run test -w @canastra/client && npm run test -w @canastra/server",
     "typecheck": "tsc -p packages/shared && tsc -p packages/client && tsc -p packages/server",
     "host": "npm run build && npm run start -w @canastra/server"
   },

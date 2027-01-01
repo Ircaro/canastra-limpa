@@ -12,6 +12,7 @@ import { LocalMatch, type TableController } from './local';
 import { OnlineMatch, OnlineSession, saveName, savedName, savedPassword, watchKey, type RoomInfo } from './online';
 import { pingBadge } from './ping';
 import { startPresence } from './presence';
+import { AwayNotices } from './saidas';
 import { rulesContent } from './rules-text';
 import { strategyContent } from './strategy';
 import { createTable, type TableUi } from './table';
@@ -574,7 +575,7 @@ function closeChat(): void {
 
 function leaveOnline(): void {
   closeChat();
-  session?.close();
+  session?.leave();
   session = null;
   onlineMatch = null;
   current = null;
@@ -611,9 +612,11 @@ function startOnline(first: ClientMessage): void {
   session?.close();
   onlineMatch = null;
   show(messageScreen('Conectando', 'Entrando na sala...', true));
-  const created = new OnlineSession(first, {
+  const notices = new AwayNotices(() => created === session);
+  const created: OnlineSession = new OnlineSession(first, {
     room(info) {
       if (created !== session) return;
+      notices.update(info);
       if (new URLSearchParams(location.search).get('sala') !== info.room) history.replaceState(null, '', `${location.pathname}?sala=${info.room}`);
       rememberRoom(info.room);
       if (info.status === 'lobby') {

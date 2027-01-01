@@ -124,6 +124,12 @@ export class OnlineSession {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
   }
 
+  /** Sai de propósito: avisa o servidor, que põe o bot no lugar na hora. */
+  leave(): void {
+    this.send({ type: 'leave' });
+    this.close();
+  }
+
   close(): void {
     this.closed = true;
     if (this.echoTimer) clearInterval(this.echoTimer);
@@ -256,6 +262,10 @@ export class OnlineMatch implements TableController {
 
   get bots(): boolean[] {
     return this.session.bots;
+  }
+
+  get away(): (SeatInfo['away'] | undefined)[] {
+    return this.session.info?.seats.map((seat) => seat.away) ?? [];
   }
 
   get waitingNext(): { votes: number; needed: number; voted: boolean } {

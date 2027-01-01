@@ -52,6 +52,7 @@ export interface TableController {
   readonly seat: number;
   readonly names: string[];
   readonly bots: boolean[];
+  readonly away?: ('caiu' | 'bot' | 'saiu' | undefined)[];
   readonly sandbox?: Sandbox;
   readonly waitingNext?: { votes: number; needed: number; voted: boolean };
   readonly turnTimer?: { endsAt: number; total: number } | null;

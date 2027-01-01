@@ -4052,3 +4052,121 @@ html {
     grid-template-columns: max(112px, calc(var(--hand-w) * 1.4 + 26px)) minmax(0, 1fr) auto max(112px, calc(var(--hand-w) * 1.4 + 26px));
   }
 }
+
+.meld {
+  cursor: zoom-in;
+}
+
+.meld-zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: rgba(3, 20, 13, 0.6);
+  cursor: zoom-out;
+}
+
+.zoom-panel {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: min(100%, 760px);
+  max-height: 100%;
+  overflow: auto;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #0d4a32;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  text-align: center;
+  --card-w: clamp(50px, 15vw, 84px);
+}
+
+.zoom-panel strong {
+  font-size: 1.15rem;
+}
+
+.zoom-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 6px;
+  padding: 6px 0;
+}
+
+.zoom-panel .card.zoom-wild {
+  box-shadow: 0 0 0 3px var(--gold);
+}
+
+.avisos {
+  position: fixed;
+  left: 50%;
+  top: 23%;
+  z-index: 60;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(92vw, 460px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.aviso {
+  padding: 10px 16px;
+  border-radius: 14px;
+  font-weight: 700;
+  text-align: center;
+  color: #fff;
+  background: rgba(20, 16, 10, 0.94);
+  border: 2px solid #ffb347;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  animation: aviso-in 0.25s ease-out;
+}
+
+.aviso.back {
+  border-color: #34d399;
+}
+
+@keyframes aviso-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.tag.seat-out {
+  background: #ffb347;
+  color: #2b1c02;
+}
+
+.avatar-away {
+  position: absolute;
+  left: 50%;
+  top: -9px;
+  transform: translateX(-50%);
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 0.6rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #2b1c02;
+  background: #ffb347;
+}
+
+.table.phone .seat.away .avatar {
+  background: linear-gradient(160deg, #94a3b8, #475569);
+  border-style: dashed;
+}
+
+@media (max-width: 760px) {
+  .avisos {
+    max-width: calc(100vw - 124px);
+  }
+
+  .aviso {
+    padding: 8px 12px;
+    font-size: 0.88rem;
+  }
+}
