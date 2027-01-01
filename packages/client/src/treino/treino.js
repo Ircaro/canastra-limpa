@@ -1,6 +1,6 @@
 // Partida contra bots com dica, histórico das suas jogadas e estratégias.
 // Só existe aqui: a partida online não usa nada desta pasta.
-import { eventPause, explainSequence } from '@canastra/shared';
+import { eventPause, explainSequence, semCanastraLimpa } from '@canastra/shared';
 import { button, el } from '../dom';
 import { createTable } from '../table';
 import { ESTNOTA, ESTRATEGIAS } from './estrategias.js';
@@ -141,7 +141,8 @@ function act(q){
   const old=i<0?null:g.m[0][i];
   if(!G.build(old,c))return nao(explainSequence([...(old?G.meldCards(old):[]),...c].map(carta),old?NS[old.s]:null));
   if(G.precisa(g,0)&&g.h[0].length-c.length<2)return nao(`Vulnerável: a dupla precisa abrir com ${g.min[0]} pontos antes de ficar sem cartas.`);
-  return nao(g.h[0].length===c.length?'Para bater agora, a dupla precisa de uma canastra limpa.':'Você ficaria com uma carta que não pode descartar. Guarde mais uma.')}
+  const ms=g.m[0].slice(),novo=G.build(old,c);if(i<0)ms.push(novo);else ms[i]=novo;
+  return nao(G.canBat(g,0,ms)?'Você ficaria com uma carta que não pode descartar. Guarde mais uma.':semCanastraLimpa(g.mortos.length))}
 function desfaz(){if(!undo.length)return;const [g,log,acts,m,jog]=JSON.parse(undo.pop());X.g=g;X.jog=jog;X.log=log;X.acts=acts;msg='Jogada desfeita.';const i=X.dec.map(d=>d.k).lastIndexOf('jogo');if(i>=0)X.dec.splice(i,1);tip=null;fechaDica();muda()}
 // ---- dica ----
 const dica=el('div','treino-dica');dica.hidden=true;

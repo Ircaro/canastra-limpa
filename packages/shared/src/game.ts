@@ -270,8 +270,12 @@ function planMeld(state: GameState, seat: number, cards: Card[], target: number 
   return { melds: state.melds.map((meld) => (meld.id === target ? updated : meld)), meldId: target, nextMeldId: state.nextMeldId };
 }
 
-function emptyHandProblem(state: GameState, team: number): string {
-  if (!hasCleanCanastra(state.melds, team)) return 'Para bater, a dupla precisa de uma canastra limpa. Sem ela, guarde pelo menos 1 carta.';
+export function semCanastraLimpa(mortosLeft: number): string {
+  return `${mortosLeft > 0 ? 'Para pegar o segundo morto' : 'Para bater'}, sua dupla precisa de uma canastra limpa. Até lá, guarde 2 cartas: uma para descartar e outra para ficar na mão.`;
+}
+
+function emptyHandProblem(state: GameState, team: number, melds: readonly Meld[] = state.melds): string {
+  if (!hasCleanCanastra(melds, team)) return houseRules(state) ? semCanastraLimpa(state.mortos.length) : 'Para bater, a dupla precisa de uma canastra limpa. Sem ela, guarde pelo menos 1 carta.';
   return 'Você não pode ficar sem cartas agora.';
 }
 
@@ -315,7 +319,7 @@ function checkRemaining(state: GameState, seat: number, left: readonly Card[], m
   if (needsOpening(state, team) && openingPoints(melds, team) < state.minimo[team]) return `Vulnerável: sua dupla precisa abrir com ${state.minimo[team]} pontos antes de ficar sem cartas`;
   if (houseRules(state) && left.length === 1) {
     if (lastCardMeld({ melds: [...melds], mortoTaken: state.mortoTaken, mortosLeft: state.mortos.length, rules: state.rules }, team, left[0]) !== null) return null;
-    return 'Você ficaria com uma carta que não pode descartar. Guarde mais uma.';
+    return outcomeFor(state, seat, melds) ? 'Você ficaria com uma carta que não pode descartar. Guarde mais uma.' : emptyHandProblem(state, team, melds);
   }
   if (outcomeFor(state, seat, melds)) return null;
   return emptyHandProblem(state, team);
